@@ -24,6 +24,16 @@ const { makePage, check, wait, summary } = require('./harness');
     check('all categories listed',
         navLabels.slice(3).join('|') === 'BASKET PLANTS|BEDDING PLANTS|SHRUBS', navLabels);
 
+    // The management page gets the same phone drawer from shared.js.
+    $('#nav-toggle').click();
+    check('the drawer opens on the management page',
+        $('#sidebar').classList.contains('open') &&
+        $('#nav-toggle').getAttribute('aria-expanded') === 'true');
+    $('#nav-toggle').click();
+    check('the drawer shuts again',
+        !$('#sidebar').classList.contains('open') &&
+        $('#nav-toggle').getAttribute('aria-expanded') === 'false');
+
     check('view all groups by category then name',
         names().join('|') === 'Fuchsia|Geranium|Petunia|2L Acer', names());
     check('category shown on the card in the all view',

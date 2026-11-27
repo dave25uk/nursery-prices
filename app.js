@@ -6,7 +6,7 @@
     const {
         escapeHtml, categoryClass, categoryColor, stockClass, firstLetter, debounce,
         formatUpdated, searchProducts, sidebarButton, fetchWithTimeout,
-        openDialog, closeDialog, announce
+        openDialog, closeDialog, announce, setCategories, initNav, setNavLabel
     } = window.Nursery;
 
     const cfg = window.NURSERY_CONFIG || {};
@@ -113,6 +113,7 @@
                 if (product && product.category) seen.add(product.category);
             });
             this.categories = Array.from(seen).sort((a, b) => a.localeCompare(b));
+            setCategories(this.categories);
         },
 
         /* ----------------------------- rendering ---------------------------- */
@@ -140,6 +141,7 @@
             nav.innerHTML = html;
             nav.scrollLeft = scrollLeft;
             this.revealActiveNav();
+            setNavLabel(this.currentView);
         },
 
         /* In the compact layout the categories are a horizontal strip, so the
@@ -471,6 +473,8 @@
         /* ------------------------------- events ----------------------------- */
 
         bindEvents() {
+            initNav();
+
             const input = document.getElementById('main-search');
             if (input) {
                 input.addEventListener('input', () => this.searchSoon());

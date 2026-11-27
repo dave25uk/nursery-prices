@@ -36,25 +36,29 @@ window.Nursery = (function () {
         return slug ? 'cat-' + slug : 'cat-none';
     }
 
-    /* The shop's own palette. A category that is not listed here still gets a
-     * colour - derived from its name - so a category added on the tablet on a
-     * Saturday morning never comes out plain grey. */
+    /* The colours the shop already knows, hand-picked so the familiar
+     * categories keep their identity. Every category that is NOT listed here
+     * used to come out the same green, which made a newly added category look
+     * exactly like the last one. */
     const CATEGORY_COLOURS = {
-        'basket-plants': '#e91e63',
-        'bedding': '#ff9800',
-        'bedding-plants': '#ff9800',
-        'compost': '#795548',
-        'melcourt-stone-etc': '#607d8b',
-        'perennials': '#9c27b0',
-        'shrubs': '#2e7d32',
+        'basket-plants': '#c2185b',       // rich pink
+        'bedding': '#e64a19',             // burnt orange
+        'bedding-plants': '#e64a19',
+        'compost': '#6d4c41',             // earth brown
+        'melcourt-stone-etc': '#546e7a',  // blue grey
+        'perennials': '#6a1b9a',          // deep purple
+        'shrubs': '#2e7d32',              // nursery green
         'shrubs-and-trees': '#2e7d32',
-        'trees': '#00695c',
-        'vegetables': '#8bc34a'
+        'trees': '#00796b',               // teal
+        'vegetables': '#7cb342'           // bright leaf green
     };
 
+    /* Everything a category added later can be given, most distinct hues
+     * first. Fourteen is far more than the shop is ever likely to need. */
     const PALETTE = [
-        '#e91e63', '#ff9800', '#795548', '#607d8b',
-        '#9c27b0', '#2e7d32', '#8bc34a', '#00695c'
+        '#c2185b', '#e64a19', '#f9a825', '#827717', '#558b2f',
+        '#00796b', '#0277bd', '#3949ab', '#6a1b9a', '#8e24aa',
+        '#546e7a', '#6d4c41', '#00838f', '#ad1457'
     ];
 
     function hashString(value) {
@@ -66,10 +70,70 @@ window.Nursery = (function () {
         return Math.abs(hash);
     }
 
+    /* slug -> colour for the categories that are really in the list, filled in
+     * by setCategories() once the products have loaded. */
+    let assignedColours = {};
+
+    /* The free palette entries are handed out in alphabetical order, so no two
+     * new categories share a colour and the choice is the same on every reload
+     * and on both pages. A known category keeps its hand-picked colour and
+     * removes it from the free list, so a new one never copies a neighbour. */
+    function setCategories(categories) {
+        const names = (categories || [])
+            .map(function (name) { return String(name === null || name === undefined ? '' : name); })
+            .filter(function (name) { return slugify(name); })
+            .sort(function (a, b) { return a.localeCompare(b); });
+
+        const map = {};
+        const used = new Set();
+
+        names.forEach(function (name) {
+            const slug = slugify(name);
+            if (map[slug] || !CATEGORY_COLOURS[slug]) return;
+            map[slug] = CATEGORY_COLOURS[slug];
+            used.add(CATEGORY_COLOURS[slug]);
+        });
+
+        const free = PALETTE.filter(function (colour) { return !used.has(colour); });
+        let taken = 0;
+
+        names.forEach(function (name) {
+            const slug = slugify(name);
+            if (map[slug]) return;
+            /* Once every free colour is in use the palette starts again, still
+             * picked from the name so it does not change between loads. */
+            const colour = taken < free.length
+                ? free[taken]
+                : PALETTE[hashString(slug) % PALETTE.length];
+            taken += 1;
+            map[slug] = colour;
+        });
+
+        assignedColours = map;
+        return map;
+    }
+
     function categoryColor(category) {
         const slug = slugify(category);
         if (!slug) return '#c7c7c7';
-        return CATEGORY_COLOURS[slug] || PALETTE[hashString(slug) % PALETTE.length];
+        return CATEGORY_COLOURS[slug] ||
+            assignedColours[slug] ||
+            PALETTE[hashString(slug) % PALETTE.length];
+    }
+
+    /* White on a pale colour (gold, leaf green) is nearly invisible, so the
+     * active button takes whichever of white or near-black reads better. The
+     * two are equally readable at a relative luminance of about 0.18. */
+    function categoryInk(category) {
+        const hex = String(categoryColor(category)).replace('#', '');
+
+        function channel(index) {
+            const value = parseInt(hex.slice(index, index + 2), 16) / 255;
+            return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+        }
+
+        const luminance = (0.2126 * channel(0)) + (0.7152 * channel(2)) + (0.0722 * channel(4));
+        return luminance > 0.18 ? '#141414' : '#fff';
     }
 
     /* Empty / 'In Stock' -> no tint, 'Low Stock' -> amber, 'Out of Stock' -> red. */
@@ -284,12 +348,98 @@ window.Nursery = (function () {
         let attributes = ' data-action="' + escapeHtml(opts.action) + '"';
         if (opts.category) {
             attributes += ' data-cat="' + escapeHtml(opts.category) + '"';
-            attributes += ' style="--cat:' + categoryColor(opts.category) + '"';
+            attributes += ' style="--cat:' + categoryColor(opts.category) +
+                ';--cat-ink:' + categoryInk(opts.category) + '"';
         }
         if (opts.active) attributes += ' aria-current="true"';
 
         return '<button type="button" class="' + classes.join(' ') + '"' + attributes + '>' +
             escapeHtml(label) + '</button>';
+    }
+
+    /* ------------------------------ phone drawer ---------------------------- */
+
+    /* On a phone in portrait the categories are a drawer instead of a column:
+     * 280px of a 375px screen is most of the screen. The button that opens it
+     * is hidden by CSS on anything wider, and the drawer rules only exist
+     * inside the phone media query - so a tablet still gets the plain sidebar
+     * and this simply never has anything to do there. */
+    function initNav() {
+        const toggle = document.getElementById('nav-toggle');
+        const sidebar = document.getElementById('sidebar');
+        if (!toggle || !sidebar) return null;
+
+        const backdrop = document.getElementById('nav-backdrop');
+        const closeBtn = document.getElementById('nav-close');
+
+        function setOpen(open, focus) {
+            sidebar.classList.toggle('open', open);
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (backdrop) backdrop.hidden = !open;
+            if (!focus) return;
+
+            const target = focus === 'toggle' ? toggle : sidebar.querySelector('.nav-btn');
+            if (target && typeof target.focus === 'function') target.focus();
+        }
+
+        function open() { setOpen(true, 'first'); }
+        function close() { setOpen(false, null); }
+
+        toggle.addEventListener('click', function () {
+            if (sidebar.classList.contains('open')) {
+                close();
+                toggle.focus();
+            } else {
+                open();
+            }
+        });
+
+        if (closeBtn) closeBtn.addEventListener('click', function () { close(); toggle.focus(); });
+        if (backdrop) backdrop.addEventListener('click', function () { close(); toggle.focus(); });
+
+        /* Tapping a category, Management or Log Out shuts the drawer, so the
+         * list that was asked for is not left underneath it. The page's own
+         * handler has already run by the time this bubbles up here. */
+        sidebar.addEventListener('click', function (event) {
+            if (!event.target.closest('button[data-action]')) return;
+            if (sidebar.classList.contains('open')) close();
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || !sidebar.classList.contains('open')) return;
+            close();
+            toggle.focus();
+        });
+
+        /* Turning the phone to landscape brings the ordinary layout back, so
+         * drop the drawer state rather than leave it open for the next turn. */
+        if (typeof window.matchMedia === 'function') {
+            const narrow = window.matchMedia('(max-width: 600px)');
+            const onChange = function () { if (!narrow.matches) close(); };
+            if (typeof narrow.addEventListener === 'function') narrow.addEventListener('change', onChange);
+            else if (typeof narrow.addListener === 'function') narrow.addListener(onChange);
+        }
+
+        return {
+            open: open,
+            close: close,
+            isOpen: function () { return sidebar.classList.contains('open'); }
+        };
+    }
+
+    /* The drawer button doubles as the "where am I" label: on a phone the
+     * sidebar, and the highlighted button in it, are out of sight most of the
+     * time. */
+    function navLabelFor(view) {
+        if (!view || view === 'home') return 'Categories';
+        if (view === 'all') return 'All stock';
+        if (view === 'search') return 'Search results';
+        return String(view);
+    }
+
+    function setNavLabel(view) {
+        const label = document.getElementById('nav-toggle-text');
+        if (label) label.textContent = navLabelFor(view);
     }
 
     /* --------------------------------- dialogs ------------------------------ */
@@ -342,6 +492,8 @@ window.Nursery = (function () {
         slugify: slugify,
         categoryClass: categoryClass,
         categoryColor: categoryColor,
+        categoryInk: categoryInk,
+        setCategories: setCategories,
         stockClass: stockClass,
         firstLetter: firstLetter,
         debounce: debounce,
@@ -350,6 +502,9 @@ window.Nursery = (function () {
         fetchWithTimeout: fetchWithTimeout,
         searchProducts: searchProducts,
         sidebarButton: sidebarButton,
+        initNav: initNav,
+        navLabelFor: navLabelFor,
+        setNavLabel: setNavLabel,
         openDialog: openDialog,
         closeDialog: closeDialog,
         announce: announce

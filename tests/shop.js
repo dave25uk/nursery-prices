@@ -25,6 +25,39 @@ const { makePage, check, wait, summary } = require('./harness');
     check('HOME is active on first load',
         $$('#sidebar-nav .nav-btn')[0].classList.contains('active'));
 
+    // ---- the phone drawer (open / close) ----
+    // The button that opens it is hidden by CSS above 600px, but the wiring is
+    // the same on every screen, so these run here too.
+    const drawer = $('#nav-toggle');
+    const sidebar = $('#sidebar');
+    check('the drawer button starts closed',
+        !!drawer && drawer.getAttribute('aria-expanded') === 'false');
+    check('the drawer itself starts closed', !sidebar.classList.contains('open'));
+
+    drawer.click();
+    check('the button opens the drawer',
+        sidebar.classList.contains('open') && drawer.getAttribute('aria-expanded') === 'true');
+    check('the backdrop covers the prices while it is open',
+        $('#nav-backdrop').hidden === false);
+
+    $('#nav-close').click();
+    check('the close button shuts the drawer',
+        !sidebar.classList.contains('open') && $('#nav-backdrop').hidden === true);
+
+    drawer.click();
+    doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+    check('Escape shuts the drawer', !sidebar.classList.contains('open'));
+
+    check('the drawer button names the current view',
+        $('#nav-toggle-text').textContent === 'Categories',
+        $('#nav-toggle-text').textContent);
+
+    const beddingNav = $$('#sidebar-nav .nav-btn')[2];
+    check('the category colour travels with the button',
+        /--cat:#[0-9a-f]{6}/i.test(beddingNav.getAttribute('style') || '') &&
+        /--cat-ink:(#fff|#141414)/i.test(beddingNav.getAttribute('style') || ''),
+        beddingNav.getAttribute('style'));
+
     // ---- home view ----
     check('home view shows the logo', !!$('#main-content .home-view img'));
     check('home view shows the price list heading',
@@ -52,6 +85,16 @@ const { makePage, check, wait, summary } = require('./harness');
     check('A-Z rail visible in a category',
         $('#az-rail').classList.contains('visible'));
     check('A-Z rail has 26 letters', $$('#az-rail .az-letter').length === 26);
+
+    // Picking a category from the open drawer shuts it, so the list is not
+    // left underneath the panel.
+    drawer.click();
+    $$('#sidebar-nav .nav-btn')[2].click();   // BEDDING PLANTS
+    await wait(10);
+    check('picking a category shuts the drawer', !sidebar.classList.contains('open'));
+    check('the drawer button follows the view',
+        $('#nav-toggle-text').textContent === 'Bedding Plants',
+        $('#nav-toggle-text').textContent);
 
     // ---- A-Z jump ----
     const gLetter = $$('#az-rail .az-letter').find(l => l.textContent === 'G');
@@ -161,6 +204,28 @@ const { makePage, check, wait, summary } = require('./harness');
 
     $('#pin-cancel').click();
     check('PIN dialog closes', !$('#pin-modal').classList.contains('open'));
+
+    // ---- category colours ----
+    const Nursery = window.Nursery;
+    check('a known category keeps its hand-picked colour',
+        Nursery.categoryColor('Shrubs') === '#2e7d32', Nursery.categoryColor('Shrubs'));
+    check('white text is used on the dark colours',
+        Nursery.categoryInk('Shrubs') === '#fff', Nursery.categoryInk('Shrubs'));
+    check('dark text is used on the pale colours',
+        Nursery.categoryInk('Vegetables') === '#141414', Nursery.categoryInk('Vegetables'));
+
+    const extra = ['Bonsai', 'Climbers', 'Ferns', 'Grasses', 'Herbs'];
+    Nursery.setCategories(extra);
+    const extraColours = extra.map(name => Nursery.categoryColor(name));
+    check('every new category gets its own colour',
+        new Set(extraColours).size === extra.length, extraColours);
+    check('no new category falls back to one shared colour',
+        extraColours.indexOf('#2e7d32') === -1, extraColours);
+
+    const ferns = Nursery.categoryColor('Ferns');
+    Nursery.setCategories(extra);          // as if the page had been reloaded
+    check('a new category keeps its colour across reloads',
+        Nursery.categoryColor('Ferns') === ferns, ferns);
 
     console.log('\nfailures: ' + summary());
     process.exit(summary() ? 1 : 0);

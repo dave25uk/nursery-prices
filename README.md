@@ -6,7 +6,8 @@ the list.
 
 - **`index.html`** - the price list staff use. Category buttons down the side, a
   search box across the top, A-Z jumping rail on the right, offline copy of the
-  last data, and a PIN dialog that leads to management.
+  last data, and a PIN dialog that leads to management. On a phone in portrait
+  the category buttons move into a drawer behind a **Categories** button.
 - **`management.html`** - add, edit and delete products. Every write goes through
   `/api/products`, which needs an admin session (see "How the PIN works" below).
   Deletes are undone from a toast rather than confirmed with a dialog.
@@ -19,9 +20,9 @@ Vercel `ADMIN_PIN` environment variable - never in this repo).
 | File | Purpose |
 | --- | --- |
 | `index.html` / `management.html` | The two pages |
-| `style.css` | All styling. The category sidebar keeps its own column down to 601px wide (squeezed to 200px on tablets) so the categories stay a vertical list; only phones (≤600px) and very short landscape screens (≤480px tall) collapse to the scrolling top strip |
+| `style.css` | All styling. The categories stay a vertical column down to 601px wide (200px on portrait tablets); a phone in portrait (≤600px wide, taller than 480px) gets a slide-in drawer behind a `Categories` button, and only very short landscape screens (≤480px tall) still use the scrolling top strip |
 | `config.js` | Supabase URL + public anon key |
-| `shared.js` | Helpers both pages use: escaping, category colours, stock tints, the search (ranking + typo tolerance), sidebar buttons, dialogs and screen-reader announcements |
+| `shared.js` | Helpers both pages use: escaping, category colours (a fixed colour per known category, a fresh palette entry for one added later, plus whichever of black or white is readable on it), stock tints, the search (ranking + typo tolerance), sidebar buttons, the phone drawer, dialogs and screen-reader announcements |
 | `app.js` | Price list logic |
 | `admin.js` | Management logic |
 | `sw.js` | Service worker: offline caching |

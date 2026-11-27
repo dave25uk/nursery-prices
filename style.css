@@ -5,8 +5,9 @@
    - Every `dvh` height is preceded by a `vh` fallback because Silk on Fire OS
      is older than Chromium 108 and would otherwise ignore the rule entirely.
    - The sidebar keeps its own column down to 601px wide (squeezed to 200px on
-     portrait tablets); it only flattens into a top strip on phones and on very
-     short landscape screens. See the media queries near the bottom.
+     portrait tablets). A phone in portrait gets a slide-in drawer instead, and
+     only very short landscape screens flatten it into a top strip. See the
+     media queries near the bottom.
    ========================================================================== */
 
 :root {
@@ -82,6 +83,59 @@ html, body {
     text-transform: uppercase;
     text-align: center;
 }
+
+/* The title and the phone-only drawer button share one row. On a tablet the
+ * button is display:none, so the row is just the centred title as before. */
+.header-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+}
+
+/* Only the phone layout has a drawer to open (see the media queries). */
+.nav-toggle {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    max-width: 52vw;
+    min-height: 44px;                   /* comfortable for a thumb */
+    padding: 8px 12px;
+    border: 2px solid var(--border-color);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--nursery-green);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.nav-toggle:active { background: #f1f3f5; }
+
+.nav-toggle[aria-expanded="true"] {
+    border-color: var(--nursery-green);
+    background: #e8f5e9;
+}
+
+.nav-toggle-icon { font-size: 16px; line-height: 1; }
+
+.nav-toggle-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Close button and dimming backdrop for the drawer: never shown on the tablet,
+ * where the sidebar is an ordinary column and the button does not exist. */
+.nav-close,
+.nav-backdrop { display: none; }
 
 .search-wrapper {
     position: relative;
@@ -219,16 +273,14 @@ html, body {
 
 .nav-btn:active { background: #f1f3f5; }
 
-.nav-btn.active.cat-basket-plants { background-color: #e91e63; color: #fff; }
-.nav-btn.active.cat-bedding { background-color: #ff9800; color: #fff; }
-.nav-btn.active.cat-compost { background-color: #795548; color: #fff; }
-.nav-btn.active.cat-melcourt-stone-etc { background-color: #607d8b; color: #fff; }
-.nav-btn.active.cat-perennials { background-color: #9c27b0; color: #fff; }
-.nav-btn.active.cat-shrubs-and-trees { background-color: #2e7d32; color: #fff; }
-.nav-btn.active.cat-vegetables { background-color: #8bc34a; color: #fff; }
-
-/* Fallback for any category added later from the management page. */
-.nav-btn.active[class*="cat-"] { background-color: var(--nursery-green); color: #fff; }
+/* The colour arrives with the button from shared.js: --cat is the category
+ * colour and --cat-ink is whichever of black or white can be read on it. A
+ * category added on the management page is coloured the same way, so a new
+ * category never comes out green by accident. */
+.nav-btn.active[class*="cat-"] {
+    background-color: var(--cat, var(--nursery-green));
+    color: var(--cat-ink, #fff);
+}
 .nav-btn.active.home-btn { background-color: var(--nursery-green); color: #fff; border-color: var(--nursery-green); }
 
 /* Management / log-out style buttons in the sidebar footer. */
@@ -288,15 +340,11 @@ html, body {
     user-select: none;
 }
 
-/* Category colours (used on both the cards and the sidebar buttons). */
-.product-card[class*="cat-"], .nav-btn[class*="cat-"] { border-left-color: var(--nursery-green); }
-.cat-basket-plants      { border-left-color: #e91e63 !important; }
-.cat-bedding            { border-left-color: #ff9800 !important; }
-.cat-compost            { border-left-color: #795548 !important; }
-.cat-melcourt-stone-etc { border-left-color: #607d8b !important; }
-.cat-perennials         { border-left-color: #9c27b0 !important; }
-.cat-shrubs-and-trees   { border-left-color: #2e7d32 !important; }
-.cat-vegetables         { border-left-color: #8bc34a !important; }
+/* Category colours (used on both the cards and the sidebar buttons). The hex
+ * value is set inline by shared.js, so this works for any category - including
+ * one that has only just been added. */
+.product-card[class*="cat-"],
+.nav-btn[class*="cat-"] { border-left-color: var(--cat, var(--nursery-green)); }
 
 .prod-main { width: 100%; }
 
@@ -741,10 +789,117 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
 
 /* -------------------------- Compact / small screens --------------------- */
 
-/* Phones in either orientation, plus anything really short (a landscape phone
-   is ~375 CSS px tall). Only these collapse to a single column with the
-   categories as a top strip -- tablets keep the vertical list above. */
-@media (max-width: 600px), (max-height: 480px) {
+/* ------------------------------- Phone layout --------------------------- */
+
+/* A phone in portrait gets a slide-in drawer for the categories. Neither
+   alternative worked on a 375px screen: the top strip pushed more than half the
+   categories off the right edge with nothing to hint that it scrolls, and a
+   column would leave barely 100px for the prices.
+
+   The tablet is untouched by this - the query stops at 600px wide and needs a
+   screen taller than 480px. Short landscape phones keep the strip below. */
+@media (max-width: 600px) and (min-height: 481px) {
+
+    .app-container {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;   /* the drawer is out of the grid */
+    }
+
+    .header { padding: 6px 10px; gap: 5px; }
+
+    .header h1 {
+        flex: 1 1 auto;
+        font-size: 12px;
+        letter-spacing: 1.5px;
+        text-align: left;
+    }
+
+    .nav-toggle { display: inline-flex; }
+
+    #main-search { padding: 10px 48px 10px 12px; font-size: 16px; }
+
+    /* The sidebar becomes a drawer: fixed, off the left edge, out of reach of
+       the keyboard and the tab order until it is opened. */
+    .sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: min(82vw, 320px);
+        z-index: 950;
+        padding: calc(12px + env(safe-area-inset-top, 0px)) 12px
+                 calc(16px + env(safe-area-inset-bottom, 0px));
+        border-right: 2px solid var(--border-color);
+        background: #fff;
+        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.25);
+        transform: translateX(-104%);
+        visibility: hidden;
+        transition: transform 0.22s ease, visibility 0s linear 0.22s;
+    }
+
+    .sidebar.open {
+        transform: none;
+        visibility: visible;
+        transition: transform 0.22s ease, visibility 0s;
+    }
+
+    .nav-close {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        align-self: flex-end;
+        flex: 0 0 auto;
+        width: 40px;
+        height: 40px;
+        margin: -6px -2px 0;
+        border: 0;
+        border-radius: 50%;
+        background: #eceff1;
+        color: #555;
+        font-size: 15px;
+        cursor: pointer;
+        touch-action: manipulation;
+    }
+
+    /* Tapping the prices (or the button again) shuts the drawer. */
+    .nav-backdrop:not([hidden]) {
+        display: block;
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        background: rgba(0, 0, 0, 0.38);
+        z-index: 900;
+    }
+
+    .nav-btn {
+        padding: 14px 12px;
+        font-size: 15px;
+        border-left-width: 12px;
+        border-radius: 10px;
+    }
+
+    .mgmt-btn, .logout-btn { padding: 11px 12px; font-size: 12px; }
+
+    .content { padding: 10px 52px 16px 10px; }
+
+    .product-card { padding: 11px; border-left-width: 10px; }
+    .prod-name { font-size: 18px; }
+    .prod-price { font-size: 18px; padding: 8px 12px; min-width: 84px; }
+    .prod-offer { font-size: 14px; }
+    .status-line { margin-top: 6px; }
+
+    .az-rail { width: 40px; }
+    .az-letter { font-size: 13px; }
+}
+
+/* -------------------------- Compact / small screens --------------------- */
+
+/* Anything really short (a landscape phone is ~375 CSS px tall). Only these
+   collapse to a single column with the categories as a top strip - tablets and
+   portrait phones never reach here. */
+@media (max-height: 480px) {
 
     .app-container {
         grid-template-columns: 1fr;
@@ -826,6 +981,13 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
     .az-rail { width: 40px; }
     .az-letter { font-size: 13px; }
 }
+
+/* A drawer that slides is decoration; it can simply appear for anyone who has
+   asked the system to tone movement down. */
+@media (prefers-reduced-motion: reduce) {
+    .sidebar { transition: none; }
+}
+
 
 /* Very narrow (phone in portrait) - put the price under the name. */
 @media (max-width: 520px) {

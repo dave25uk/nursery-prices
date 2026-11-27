@@ -24,7 +24,14 @@
     <div class="app-container">
 
         <header class="header">
-            <h1>Management</h1>
+            <div class="header-bar">
+                <button type="button" id="nav-toggle" class="nav-toggle"
+                        aria-expanded="false" aria-controls="sidebar">
+                    <span class="nav-toggle-icon" aria-hidden="true">&#9776;</span>
+                    <span class="nav-toggle-text" id="nav-toggle-text">Categories</span>
+                </button>
+                <h1>Management</h1>
+            </div>
             <div class="search-wrapper">
                 <label class="visually-hidden" for="main-search">Search all products</label>
                 <input type="text" id="main-search" placeholder="Search all products"
@@ -33,7 +40,8 @@
             </div>
         </header>
 
-        <aside class="sidebar" aria-label="Categories">
+        <aside class="sidebar" id="sidebar" aria-label="Categories">
+            <button type="button" id="nav-close" class="nav-close" aria-label="Close categories">&#10005;</button>
             <div class="sidebar-nav-links" id="sidebar-nav" role="group" aria-label="Product categories"></div>
             <div class="sidebar-footer">
                 <div class="sidebar-caption" id="sidebar-caption"></div>
@@ -45,6 +53,9 @@
         <main class="content" id="main-content" tabindex="-1"></main>
 
     </div>
+
+    <!-- Dims the prices behind the phone drawer; never shown on a tablet. -->
+    <div class="nav-backdrop" id="nav-backdrop" hidden></div>
 
     <p class="visually-hidden" id="sr-status" role="status" aria-live="polite"></p>
 

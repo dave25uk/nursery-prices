@@ -7,7 +7,8 @@
 
     const {
         escapeHtml, categoryClass, categoryColor, stockClass, debounce, formatUpdated,
-        parseTags, searchProducts, sidebarButton, openDialog, closeDialog, announce
+        parseTags, searchProducts, sidebarButton, openDialog, closeDialog, announce,
+        setCategories, initNav, setNavLabel
     } = window.Nursery;
 
     const cfg = window.NURSERY_CONFIG || {};
@@ -159,6 +160,7 @@
                 if (product && product.category) seen.add(product.category);
             });
             this.categories = Array.from(seen).sort((a, b) => a.localeCompare(b));
+            setCategories(this.categories);
         },
 
         refresh() {
@@ -201,6 +203,7 @@
             nav.innerHTML = html;
             nav.scrollLeft = scrollLeft;
             this.revealActiveNav();
+            setNavLabel(this.currentView);
 
             const caption = document.getElementById('sidebar-caption');
             if (caption) {
@@ -753,6 +756,8 @@
         /* ------------------------------- events ----------------------------- */
 
         bindEvents() {
+            initNav();
+
             const input = document.getElementById('main-search');
             if (input) {
                 input.addEventListener('input', () => this.searchSoon());
