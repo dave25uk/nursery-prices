@@ -91,6 +91,15 @@ const { makePage, check, wait, summary, ROOT } = require('./harness');
         /--rail-gutter:\s*42px/.test(css) &&
         /\.home-view\s*\{[^}]*margin-right:\s*calc\(-1 \* var\(--rail-gutter\)\)/.test(css));
 
+    // ---- price position in a card on a phone ----
+    // At 520px and narrower the price drops under the name. With no offer to
+    // share the row, space-between leaves a lone price at the left edge, so a
+    // phone card pushes it over to the right where every other card has it.
+    const phoneRules = (css.match(/@media \(max-width: 520px\) \{[\s\S]*?\r?\n\}/) || [''])[0];
+    check('a lone price still sits at the right edge on a phone',
+        /\.prod-price\s*\{[^}]*margin-left:\s*auto/.test(phoneRules),
+        phoneRules.split('\n')[0]);
+
     // ---- category view ----
     $$('#sidebar-nav .nav-btn')[2].click();   // BEDDING PLANTS
     await wait(10);
@@ -105,6 +114,11 @@ const { makePage, check, wait, summary, ROOT } = require('./harness');
         cards[0].className.indexOf('cat-bedding-plants') !== -1, cards[0].className);
     check('offer text rendered',
         cards[0].querySelector('.prod-offer').textContent === 'Bundle of 4');
+    // An offer shares the row with the price, so the price must stay the last
+    // item whether or not there is one - that is what puts it on the right.
+    check('the price is the last thing in every card row',
+        cards.every(c => c.querySelector('.prod-meta').lastElementChild.className === 'prod-price'),
+        cards.map(c => c.querySelector('.prod-meta').lastElementChild.className));
     check('comment rendered',
         cards[0].querySelector('.comment-label').textContent === 'New delivery Friday');
     check('A-Z rail visible in a category',

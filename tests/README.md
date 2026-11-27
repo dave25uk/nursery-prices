@@ -16,7 +16,7 @@ Or one suite at a time: `npm run test:shop`, `npm run test:admin`, `npm run test
 | File | Covers |
 | --- | --- |
 | `harness.js` | Builds a jsdom page, stubs `fetch` / `alert` / `confirm` / `supabase`, and exports `check()` + `summary()` |
-| `shop.js` | Sidebar and category rendering, category colours (one per category, readable text colour, stable across reloads), the phone drawer (open, close, Escape, closes on choosing a category), the top-edge strip for an installed app and the centred home view, sorting, stock and offer display, A-Z rail and its keyboard select, search (tags, offer, multi-word, case, one character of typo, category name), no-results state, PIN dialog incl. wrong PIN and 429 |
+| `shop.js` | Sidebar and category rendering, category colours (one per category, readable text colour, stable across reloads), the phone drawer (open, close, Escape, closes on choosing a category), the top-edge strip for an installed app and the centred home view, the price staying hard right in a stacked phone card, sorting, stock and offer display, A-Z rail and its keyboard select, search (tags, offer, multi-word, case, one character of typo, category name), no-results state, PIN dialog incl. wrong PIN and 429 |
 | `admin.js` | Editor prefill, update/create/delete payloads, validation alerts, duplicate warning, new-category flow, search, the phone drawer, undo after a delete, logout |
 | `api.js` | Method guard, PIN check, lockout after ten wrong attempts, the session cookie (issue, verify, tamper, expiry, logout, Secure behind HTTPS), field whitelist and length caps, id validation, Supabase error passthrough |
 

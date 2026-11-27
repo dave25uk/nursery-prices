@@ -20,7 +20,7 @@ Vercel `ADMIN_PIN` environment variable - never in this repo).
 | File | Purpose |
 | --- | --- |
 | `index.html` / `management.html` | The two pages |
-| `style.css` | All styling. The categories stay a vertical column down to 601px wide (200px on portrait tablets); a phone in portrait (≤600px wide, taller than 480px) gets a slide-in drawer behind a `Categories` button, and only very short landscape screens (≤480px tall) still use the scrolling top strip. The home view cancels the A-Z gutter so the logo is centred, and an installed copy gets a fixed strip along the top edge to stop iOS fading the status bar |
+| `style.css` | All styling. The categories stay a vertical column down to 601px wide (200px on portrait tablets); a phone in portrait (≤600px wide, taller than 480px) gets a slide-in drawer behind a `Categories` button, and only very short landscape screens (≤480px tall) still use the scrolling top strip. At 520px and narrower a card stacks its price under the name but keeps it hard against the right edge, whether or not an offer shares the row. The home view cancels the A-Z gutter so the logo is centred, and an installed copy gets a fixed strip along the top edge to stop iOS fading the status bar |
 | `config.js` | Supabase URL + public anon key |
 | `shared.js` | Helpers both pages use: escaping, category colours (a fixed colour per known category, a fresh palette entry for one added later, plus whichever of black or white is readable on it), stock tints, the search (ranking + typo tolerance), sidebar buttons, the phone drawer, dialogs and screen-reader announcements |
 | `app.js` | Price list logic |

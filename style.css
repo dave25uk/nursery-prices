@@ -1023,11 +1023,16 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
 }
 
 
-/* Very narrow (phone in portrait) - put the price under the name. */
+/* Very narrow (phone in portrait) - put the price under the name, still hard
+   against the right edge of the card so every card reads the same way. */
 @media (max-width: 520px) {
     .prod-row { flex-direction: column; align-items: flex-start; gap: 6px; }
     .prod-meta { width: 100%; justify-content: space-between; }
-    .prod-price { min-width: 0; }
+
+    /* An offer fills the left of the row and space-between does the rest. With
+       no offer the price is the only child, and space-between leaves a lone
+       item at the start - so it needs pushing over on its own. */
+    .prod-price { min-width: 0; margin-left: auto; }
 }
 
 /* --------------------------------- Home view ---------------------------- */
