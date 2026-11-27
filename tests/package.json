@@ -1,0 +1,14 @@
+{
+  "name": "nursery-prices-tests",
+  "private": true,
+  "description": "Smoke tests for The Old Forge Nursery price list",
+  "scripts": {
+    "test": "node shop.js && node admin.js && node api.js",
+    "test:shop": "node shop.js",
+    "test:admin": "node admin.js",
+    "test:api": "node api.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}

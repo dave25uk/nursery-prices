@@ -2,93 +2,122 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Nursery Management</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2e7d32">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Management - The Old Forge Nursery</title>
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon-192.png" sizes="192x192">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <script src="config.js" defer></script>
+    <script src="shared.js" defer></script>
+    <script src="vendor/supabase.js" defer></script>
+    <script src="admin.js" defer></script>
 </head>
 <body>
     <div class="app-container">
+
         <header class="header">
-            <h1>Stock Management</h1>
+            <h1>Management</h1>
             <div class="search-wrapper">
-                <input type="text" id="main-search" placeholder="Search to edit..." oninput="app.handleSearch()">
+                <input type="text" id="main-search" placeholder="Search all products"
+                       autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                       aria-label="Search products">
+                <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">&#10005;</button>
             </div>
         </header>
 
-        <nav class="sidebar" id="sidebar-nav">
-    <button class="nav-btn" onclick="window.location.href='index.html'" style="margin-bottom: 20px; background: #444; color: #fff; width: 100%;">
-        ← BACK TO SHOP
-    </button>
+        <aside class="sidebar">
+            <div class="sidebar-nav-links" id="sidebar-nav"></div>
+            <div class="sidebar-footer">
+                <div class="sidebar-caption" id="sidebar-caption"></div>
+                <button type="button" id="back-btn" class="nav-btn mgmt-btn">Back to Shop</button>
+                <button type="button" id="logout-btn" class="nav-btn logout-btn">Log Out</button>
+            </div>
+        </aside>
 
-    <button class="nav-btn" onclick="app.openModal(null)" style="border-left: 1px solid var(--border-color) !important;">
-        + NEW PRODUCT
-    </button>
+        <main class="content" id="main-content"></main>
 
-    <button class="nav-btn" onclick="app.addNewCategory()" style="border-left: 1px solid var(--border-color) !important; margin-bottom: 20px;">
-        + NEW CATEGORY
-    </button>
-
-    <div class="sidebar-nav-links" id="sidebar-nav-list">
-        </div>
-</nav>
-
-        <main class="content" id="main-content">
-            </main>
     </div>
 
-    <div id="edit-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:1000; align-items:center; justify-content:center;">
-        <div style="background:white; width:90%; max-width:500px; border-radius:15px; padding:20px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-            <h2 id="modal-title" style="margin-top:0; color:var(--nursery-green);">Edit Product</h2>
-            
-            <div style="display:flex; flex-direction:column; gap:15px;">
-                <div>
-    <label style="display:block; font-weight:bold; font-size:12px;">Category</label>
-    <select id="edit-cat" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:5px; background: white; height: 45px;">
-        </select>
-</div>
-                <div>
-                    <label style="display:block; font-weight:bold; font-size:12px;">Plant Name</label>
-                    <input type="text" id="edit-name" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:5px;">
-                </div>
-                <div>
-                    <label style="display:block; font-weight:bold; font-size:12px;">Offer (e.g. 3 for £10)</label>
-                    <input type="text" id="edit-offer" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:5px;">
-                </div>
-                <div>
-                    <label style="display:block; font-weight:bold; font-size:12px;">Price</label>
-                    <input type="text" id="edit-price" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:5px;">
-                </div>
-                <div>
-                    <label style="display:block; font-weight:bold; font-size:12px;">Stock Status</label>
-                    <select id="edit-stock" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:5px;">
-                        <option value="">In Stock</option>
-                        <option value="Low Stock">Low Stock</option>
-                        <option value="Out of Stock">Out of Stock</option>
-                    </select>
-                </div>
-                <div>
-                    <label style="display:block; font-weight:bold; font-size:12px;">Comments</label>
-                    <input type="text" id="edit-comments" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:5px;">
-                </div>
-            </div>
-			<div>
-    <label style="display:block; font-weight:bold; font-size:12px; margin-bottom: 5px;">Varieties / Search Tags</label>
-    <div id="tags-container" style="display: flex; flex-direction: column; gap: 8px;">
-        </div>
-    <button type="button" onclick="app.addTagField('')" style="margin-top: 8px; padding: 6px 12px; border: 1px solid var(--nursery-green); background: none; color: var(--nursery-green); border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px;">
-        + Add Variety
-    </button>
-</div>
+    <!-- Add / edit a product -->
+    <div class="modal-overlay" id="edit-modal">
+        <div class="modal-card">
+            <h3 class="modal-title" id="edit-title">Edit Product</h3>
 
-            <div style="display:flex; gap:10px; margin-top:20px;">
-                <button onclick="app.closeModal()" style="flex:1; padding:12px; border-radius:8px; border:none; background:#eee; font-weight:bold;">Cancel</button>
-                <button onclick="app.saveProduct()" style="flex:2; padding:12px; border-radius:8px; border:none; background:var(--nursery-green); color:white; font-weight:bold;">Save Changes</button>
+            <div class="field">
+                <label for="edit-cat">Category</label>
+                <select id="edit-cat"></select>
             </div>
-            <button id="del-btn" onclick="app.deleteProduct()" style="width:100%; margin-top:15px; padding:10px; border:none; background:none; color:#d32f2f; font-weight:bold; text-decoration:underline;">Delete Product</button>
+
+            <div class="field">
+                <label for="edit-name">Product name</label>
+                <input type="text" id="edit-name" maxlength="120" autocomplete="off"
+                       placeholder="e.g. Petunia">
+            </div>
+
+            <div class="field">
+                <label for="edit-price">Price</label>
+                <input type="text" id="edit-price" maxlength="40" autocomplete="off"
+                       placeholder="e.g. 3.50 or 3 for 10">
+            </div>
+
+            <div class="field">
+                <label for="edit-offer">Offer (optional)</label>
+                <input type="text" id="edit-offer" maxlength="60" autocomplete="off"
+                       placeholder="e.g. Bundle of 6">
+            </div>
+
+            <div class="field">
+                <label for="edit-stock">Stock</label>
+                <select id="edit-stock">
+                    <option value="">In Stock (no label)</option>
+                    <option value="Low Stock">Low Stock</option>
+                    <option value="Out of Stock">Out of Stock</option>
+                </select>
+            </div>
+
+            <div class="field">
+                <label>Varieties (optional)</label>
+                <div id="tags-container"></div>
+                <button type="button" id="add-tag-btn" class="add-tag-btn">+ Add variety</button>
+            </div>
+
+            <div class="field">
+                <label for="edit-comments">Note for staff (optional)</label>
+                <input type="text" id="edit-comments" maxlength="200" autocomplete="off"
+                       placeholder="e.g. New delivery Friday">
+            </div>
+
+            <button type="button" id="delete-btn" class="btn-link-danger" hidden>Delete this product</button>
+
+            <div class="btn-row">
+                <button type="button" id="cancel-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="save-btn" class="btn btn-primary">Save Product</button>
+            </div>
         </div>
     </div>
 
-    <script src="admin.js"></script>
+    <!-- New category -->
+    <div class="modal-overlay" id="cat-modal">
+        <div class="modal-card modal-card-narrow">
+            <h3 class="modal-title">New Category</h3>
+            <div class="form-error" id="cat-error" hidden></div>
+            <input type="text" id="cat-name" class="pin-field" maxlength="60" autocomplete="off"
+                   placeholder="Category name" style="font-size:18px; letter-spacing:0;">
+            <div class="btn-row">
+                <button type="button" id="cat-cancel" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="cat-confirm" class="btn btn-primary">Continue</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
 </body>
 </html>

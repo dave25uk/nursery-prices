@@ -1,90 +1,181 @@
+/* ==========================================================================
+   The Old Forge Nursery - price list
+   Target device: Amazon Fire HD 8 (8", ~800x1280, Silk / older Chromium).
+   Notes:
+   - Every `dvh` height is preceded by a `vh` fallback because Silk on Fire OS
+     is older than Chromium 108 and would otherwise ignore the rule entirely.
+   - The layout switches to a compact (top strip) layout on portrait tablets and
+     on short/wide screens via the media query near the bottom.
+   ========================================================================== */
+
 :root {
     --nursery-green: #2e7d32;
     --sidebar-width: 280px;
-    --header-height: 85px;
     --bg-light: #f8f9fa;
     --border-color: #ced4da;
+    --danger: #d32f2f;
+    --text: #111;
+    --muted: #777;
 }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+*, *::before, *::after { box-sizing: border-box; }
 
-body, html {
-    margin: 0; padding: 0;
-    height: 100dvh; width: 100%;
-    font-family: -apple-system, system-ui, sans-serif;
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background-color: var(--bg-light);
+    color: var(--text);
     overflow: hidden;
+    overscroll-behavior: none;          /* no accidental pull-to-refresh mid-scroll */
+    -webkit-text-size-adjust: 100%;
 }
+
+* { -webkit-tap-highlight-color: transparent; }
 
 .app-container {
     display: grid;
     grid-template-columns: var(--sidebar-width) 1fr;
-    grid-template-rows: var(--header-height) 1fr;
-    height: 100dvh; /* Use dynamic viewport height */
-    width: 100vw;
+    grid-template-rows: auto 1fr;       /* header sizes itself, no magic 85px */
+    height: 100vh;                      /* fallback for older Silk */
+    height: 100dvh;
+    width: 100%;
     overflow: hidden;
 }
 
-/* Header & Search */
+/* ------------------------------- Header --------------------------------- */
+
 .header {
-    grid-column: 1 / span 2;
+    grid-column: 1 / -1;
     background: #fff;
     border-bottom: 2px solid var(--border-color);
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 5px 20px;
-    z-index: 100;
+    gap: 6px;
+    padding: 8px 16px;
+    z-index: 20;
 }
 
 .header h1 {
-    margin: 0; font-size: 14px; color: var(--nursery-green);
-    letter-spacing: 2px; text-transform: uppercase;
+    margin: 0;
+    font-size: 14px;
+    color: var(--nursery-green);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-align: center;
 }
 
-.search-wrapper { width: 100%; max-width: 1400px; margin-top: 5px; }
+.search-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 1400px;
+}
 
 #main-search {
-    width: 100%; padding: 12px 15px;
-    border: 2px solid #444; border-radius: 10px;
-    font-size: 18px; outline: none;
+    width: 100%;
+    padding: 12px 50px 12px 14px;
+    border: 2px solid #444;
+    border-radius: 10px;
+    font-size: 18px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    outline: none;
+    touch-action: manipulation;
 }
 
-/* Sidebar Navigation */
+#main-search:focus {
+    border-color: var(--nursery-green);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+/* Clear button - only shown while there is a query. */
+.search-clear {
+    position: absolute;
+    right: 5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: #eceff1;
+    color: #37474f;
+    font-size: 18px;
+    line-height: 1;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.search-clear.visible { display: flex; }
+.search-clear:active { background: #cfd8dc; }
+
+/* ------------------------------- Sidebar -------------------------------- */
+
 .sidebar {
     background: #fff;
     border-right: 2px solid var(--border-color);
     overflow-y: auto;
-    padding: 15px 15px 100px 15px; /* Added 100px bottom padding */
+    overflow-x: hidden;
+    min-height: 0;                      /* lets the grid item actually scroll */
+    padding: 12px 12px 16px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    height: 100%;
-    -webkit-overflow-scrolling: touch; /* Smoother scrolling on iOS */
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
 }
+
 .sidebar-nav-links {
     display: flex;
     flex-direction: column;
-    gap: 12px; /* Adjust this number if you want more or less space */
-    flex-grow: 1;
+    gap: 10px;
+}
+
+.sidebar-footer {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+}
+
+.sidebar-caption {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.4;
+    padding-top: 4px;
 }
 
 .nav-btn {
-    padding: 18px 15px; 
+    display: block;
+    width: 100%;
+    padding: 16px 14px;
     border-radius: 12px;
     border: 1px solid var(--border-color);
-    background: #fff; 
-    color: #000;
-    font-weight: 800; 
-    text-align: left;
-    cursor: pointer; 
+    border-left: 14px solid #ccc;       /* matches the thick card border */
+    background: #fff;
+    color: var(--text);
+    font-family: inherit;
+    font-weight: 800;
     font-size: 16px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-    border-left: 15px solid #ccc; /* Matches thick card border */
-    transition: all 0.2s ease;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    transition: background-color 0.15s ease, color 0.15s ease;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
 }
 
-/* Sidebar Active States (Fill color) */
+.nav-btn:active { background: #f1f3f5; }
+
 .nav-btn.active.cat-basket-plants { background-color: #e91e63; color: #fff; }
 .nav-btn.active.cat-bedding { background-color: #ff9800; color: #fff; }
 .nav-btn.active.cat-compost { background-color: #795548; color: #fff; }
@@ -93,29 +184,69 @@ body, html {
 .nav-btn.active.cat-shrubs-and-trees { background-color: #2e7d32; color: #fff; }
 .nav-btn.active.cat-vegetables { background-color: #8bc34a; color: #fff; }
 
-/* Active Fallback for new categories */
+/* Fallback for any category added later from the management page. */
 .nav-btn.active[class*="cat-"] { background-color: var(--nursery-green); color: #fff; }
 .nav-btn.active.home-btn { background-color: var(--nursery-green); color: #fff; border-color: var(--nursery-green); }
 
-/* Main Content Area */
-.content { overflow-y: auto; padding: 20px 60px 20px 20px; }
-.product-list { display: flex; flex-direction: column; gap: 12px; }
-
-/* Product Cards */
-.product-card {
-    background: #fff; 
-    border: 2px solid #444;
-    border-radius: 10px; 
-    padding: 15px;
-    display: flex; 
-    justify-content: space-between; 
-    align-items: center;
-    border-left: 15px solid #ccc; /* Thick Base */
+/* Management / log-out style buttons in the sidebar footer. */
+.mgmt-btn {
+    border: 1px dashed #bbb;
+    background: #f8f9fa;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    text-align: center;
+    box-shadow: none;
 }
 
-/* --- CATEGORY COLORS (Applies to Buttons and Cards) --- */
-.product-card[class*="cat-"], .nav-btn[class*="cat-"] { border-left-color: var(--nursery-green); }
+.logout-btn {
+    border: 1px solid #eee;
+    background: #fff;
+    color: #999;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 10px;
+    box-shadow: none;
+}
 
+/* ------------------------------- Content -------------------------------- */
+
+.content {
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 16px 58px 24px 16px;       /* right padding leaves room for the A-Z rail */
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+
+.product-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* ----------------------------- Product cards ---------------------------- */
+
+.product-card {
+    background: #fff;
+    border: 2px solid #444;
+    border-left: 14px solid #ccc;
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Category colours (used on both the cards and the sidebar buttons). */
+.product-card[class*="cat-"], .nav-btn[class*="cat-"] { border-left-color: var(--nursery-green); }
 .cat-basket-plants      { border-left-color: #e91e63 !important; }
 .cat-bedding            { border-left-color: #ff9800 !important; }
 .cat-compost            { border-left-color: #795548 !important; }
@@ -124,62 +255,549 @@ body, html {
 .cat-shrubs-and-trees   { border-left-color: #2e7d32 !important; }
 .cat-vegetables         { border-left-color: #8bc34a !important; }
 
-/* Card Content Styling */
-.prod-name { font-size: 20px; font-weight: 800; color: #111; }
-.status-line { margin-top: 5px; display: flex; gap: 10px; align-items: center; }
-.stock-label { font-size: 13px; font-weight: 900; text-transform: uppercase; color: #555; }
-.comment-label { 
-    font-size: 14px; 
-    font-weight: 700; 
-    color: #e65100; 
-    padding-left: 10px; 
+.prod-main { width: 100%; }
+
+.prod-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    gap: 12px;
+}
+
+.prod-name {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--text);
+    line-height: 1.25;
+    flex: 1 1 auto;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.prod-tag {
+    color: #0288d1;
+    font-size: 14px;
+    font-weight: 700;
+    margin-top: 4px;
+}
+
+.prod-meta {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-shrink: 0;
+}
+
+.prod-offer {
+    color: #e65100;
+    font-weight: 700;
+    font-size: 15px;
+    white-space: nowrap;
+    text-align: right;
 }
 
 .prod-price {
     background: var(--nursery-green);
-    color: white;
-    padding: 10px 15px;
+    color: #fff;
+    padding: 9px 14px;
     border-radius: 8px;
     font-weight: 900;
     font-size: 20px;
-    min-width: 100px;
+    min-width: 96px;
     text-align: center;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    white-space: nowrap;
 }
 
-/* Stock Variations */
+.status-line {
+    margin-top: 8px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.stock-label {
+    font-size: 13px;
+    font-weight: 900;
+    text-transform: uppercase;
+    color: #555;
+}
+
+.comment-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: #e65100;
+    padding-left: 10px;
+    border-left: 2px solid #ffcc80;
+}
+
+/* Stock variations */
 .card-low { background-color: #fff4e5; border-color: #ffb74d; }
 .card-out { background-color: #ffebee; border-color: #ef5350; }
 
-/* Management Specific Styles */
-.nav-btn[onclick*="index.html"], 
-.nav-btn[onclick*="openModal(null)"] {
-    border-left: 1px solid var(--border-color) !important;
+/* ------------------------------- Empty state ---------------------------- */
+
+.empty-state {
+    text-align: center;
+    padding: 48px 16px;
+    color: var(--muted);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.5;
 }
 
-.mgmt-btn {
-    margin-top: 20px; /* Changed from auto to fixed margin */
-    margin-bottom: 20px; /* Added spacing at the bottom */
-    padding: 15px;
-    background: #f8f9fa;
-    border: 1px dashed #ccc;
-    border-radius: 12px;
-    color: #888;
+.empty-state span.empty-icon {
+    display: block;
+    font-size: 40px;
+    margin-bottom: 10px;
+}
+
+.empty-state small {
+    display: block;
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #999;
+}
+
+/* --------------------------------- A-Z rail ----------------------------- */
+
+.az-rail {
+    position: fixed;
+    right: 6px;
+    top: 0;                             /* corrected by app.positionAzRail() */
+    bottom: 8px;
+    width: 46px;
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid #ddd;
+    border-radius: 23px;
+    padding: 3px 0;
+    z-index: 15;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.az-rail.visible { display: flex; }
+
+/* Each letter fills its whole slot so the tap target is as big as possible. */
+.az-letter {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 14px;
+    font-size: 14px;
+    font-weight: 800;
+    color: #c7c7c7;
+}
+
+.az-letter.available { color: var(--nursery-green); }
+.az-letter.available:active { background: rgba(46, 125, 50, 0.16); border-radius: 10px; }
+
+/* ------------------------------ Network notice -------------------------- */
+
+.net-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    max-width: 90vw;
+    padding: 8px 16px;
+    border-radius: 20px;
+    background: #37474f;
+    color: #fff;
     font-size: 13px;
     font-weight: 700;
     text-align: center;
-    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    z-index: 60;
+}
+
+.net-banner[hidden] { display: none; }
+
+/* --------------------------------- Modals ------------------------------- */
+
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.72);
+    z-index: 1000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+}
+
+.modal-overlay.open { display: flex; }
+
+.modal-card {
+    background: #fff;
+    width: 100%;
+    max-width: 520px;
+    /* Short screens (Fire HD 8 is only ~533 CSS px tall in landscape) must be
+       able to scroll the whole form, otherwise Save becomes unreachable. */
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+
+.modal-card-narrow { max-width: 320px; }
+
+.modal-title {
+    margin: 0 0 14px;
+    color: var(--nursery-green);
+    font-size: 20px;
+}
+
+.modal-subtitle {
+    margin: -8px 0 14px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.form-error {
+    background: #ffebee;
+    color: var(--danger);
+    border: 1px solid #ef9a9a;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.form-error[hidden] { display: none; }
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+}
+
+.field label {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
     text-transform: uppercase;
+    color: #555;
 }
 
-/* Home View & AZ Rail (Shop Page) */
-.home-view { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-.home-view img { max-width: 450px; width: 70%; margin-bottom: 20px; }
-
-.az-rail {
-    position: fixed; right: 8px; top: var(--header-height); bottom: 10px;
-    width: 35px; display: none; flex-direction: column;
-    justify-content: space-around; align-items: center;
-    background: rgba(255,255,255,0.9); border-radius: 20px;
-    border: 1px solid #ddd; font-weight: 800; color: var(--nursery-green); font-size: 13px;
+.field input,
+.field select {
+    width: 100%;
+    padding: 12px 10px;
+    min-height: 46px;
+    font-size: 16px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    outline: none;
 }
+
+.field input:focus,
+.field select:focus {
+    border-color: var(--nursery-green);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.pin-field {
+    width: 100%;
+    padding: 14px;
+    font-size: 24px;
+    letter-spacing: 6px;
+    text-align: center;
+    font-family: inherit;
+    border: 2px solid #ccc;
+    border-radius: 10px;
+    outline: none;
+}
+
+.pin-field:focus {
+    border-color: var(--nursery-green);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.btn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.btn {
+    min-height: 48px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.btn:active { transform: scale(0.99); }
+.btn[disabled] { opacity: 0.6; cursor: default; }
+.btn-secondary { flex: 1; background: #eee; color: var(--text); }
+.btn-primary { flex: 2; background: var(--nursery-green); color: #fff; }
+.btn-block { width: 100%; }
+.btn-small { flex: 0 0 auto; min-height: 40px; padding: 8px 14px; font-size: 14px; }
+
+.btn-link-danger {
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px;
+    background: none;
+    border: 0;
+    color: var(--danger);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 800;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* Variety / tag rows inside the edit modal */
+.tag-input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.tag-input-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px;
+    font-size: 16px;
+    font-family: inherit;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    outline: none;
+}
+
+.tag-input-row input:focus {
+    border-color: var(--nursery-green);
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+.tag-remove {
+    flex: 0 0 auto;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border: 1px solid #ffcdd2;
+    border-radius: 8px;
+    background: #ffebee;
+    color: var(--danger);
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+#tags-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.add-tag-btn {
+    padding: 8px 12px;
+    border: 1px solid var(--nursery-green);
+    border-radius: 8px;
+    background: none;
+    color: var(--nursery-green);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+/* -------------------------- Compact / small screens --------------------- */
+
+/* The Fire HD 8 is short in landscape (~533 CSS px) and narrow in portrait, so
+   both collapse to the same single-column layout with a top strip. */
+@media (max-width: 900px), (max-height: 620px) {
+
+    .app-container {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 1fr;
+    }
+
+    .header {
+        padding: 6px 10px;
+        gap: 4px;
+    }
+
+    .header h1 { font-size: 12px; letter-spacing: 1.5px; }
+
+    #main-search { padding: 10px 48px 10px 12px; font-size: 16px; }
+
+    .sidebar {
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 0 8px 10px;        /* right padding moves into the pinned footer */
+        overflow-x: auto;
+        overflow-y: hidden;
+        border-right: 0;
+        border-bottom: 2px solid var(--border-color);
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .sidebar-nav-links {
+        flex-direction: row;
+        gap: 8px;
+    }
+
+    .sidebar-footer {
+        flex-direction: row;
+        margin-top: 0;
+        padding: 0 10px 0 8px;
+        gap: 8px;
+        /* Stay visible at the right edge while the category strip scrolls. */
+        position: sticky;
+        right: 0;
+        order: 100;
+        background: #fff;
+        z-index: 2;
+    }
+
+    /* Fade the buttons sliding under the pinned footer instead of clipping them. */
+    .sidebar-footer::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: -18px;
+        width: 18px;
+        background: linear-gradient(to right, rgba(255, 255, 255, 0), #fff);
+        pointer-events: none;
+    }
+
+    .sidebar-caption { display: none; }
+
+    .nav-btn {
+        width: auto;
+        flex: 0 0 auto;
+        white-space: nowrap;
+        padding: 11px 14px;
+        font-size: 14px;
+        border-left-width: 8px;
+    }
+
+    .mgmt-btn, .logout-btn { width: auto; padding: 11px 14px; font-size: 12px; }
+
+    .content { padding: 10px 52px 16px 10px; }
+
+    .product-card { padding: 11px; border-left-width: 10px; }
+    .prod-name { font-size: 18px; }
+    .prod-price { font-size: 18px; padding: 8px 12px; min-width: 84px; }
+    .prod-offer { font-size: 14px; }
+    .status-line { margin-top: 6px; }
+
+    .az-rail { width: 40px; }
+    .az-letter { font-size: 13px; }
+}
+
+/* Very narrow (phone in portrait) - put the price under the name. */
+@media (max-width: 520px) {
+    .prod-row { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .prod-meta { width: 100%; justify-content: space-between; }
+    .prod-price { min-width: 0; }
+}
+
+/* --------------------------------- Home view ---------------------------- */
+
+.home-view {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 12px;
+}
+
+.home-view img {
+    width: 100%;
+    max-width: 450px;
+    height: auto;
+    margin-bottom: 18px;
+}
+
+.home-title {
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: 1px;
+    color: var(--nursery-green);
+}
+
+.home-updated {
+    margin: 10px 0 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #999;
+}
+
+@media (max-height: 620px) {
+    .home-view img { max-width: 300px; margin-bottom: 10px; }
+    .home-title { font-size: 20px; }
+}
+
+
+
+
+/* ------------------------------ Admin extras ---------------------------- */
+
+.edit-pencil {
+    font-size: 18px;
+    line-height: 1;
+    color: var(--nursery-green);
+    opacity: 0.75;
+}
+
+.btn[hidden],
+.btn-link-danger[hidden] { display: none; }
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    max-width: 90vw;
+    padding: 12px 20px;
+    border-radius: 10px;
+    background: var(--nursery-green);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 800;
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 2000;
+}
+
+.toast.visible { opacity: 1; }

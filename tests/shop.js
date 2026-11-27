@@ -1,0 +1,147 @@
+const { makePage, check, wait, summary } = require('./harness');
+
+(async () => {
+    const { window, calls } = makePage('index.html');
+
+    // init runs on load; make sure it did (jsdom may have fired DOMContentLoaded already)
+    await wait(60);
+    if (!window.app || !window.app.data.length) {
+        if (window.app) window.app.init();
+        await wait(60);
+    }
+
+    const doc = window.document;
+    const $ = sel => doc.querySelector(sel);
+    const $$ = sel => Array.prototype.slice.call(doc.querySelectorAll(sel));
+
+    check('app object exposed', !!window.app);
+    check('products loaded from the client', window.app.data.length === 4, window.app.data.length);
+
+    // ---- sidebar ----
+    const navLabels = $$('#sidebar-nav .nav-btn').map(b => b.textContent.trim());
+    check('sidebar starts with HOME', navLabels[0] === 'HOME', navLabels);
+    check('categories are listed alphabetically',
+        navLabels.slice(1).join('|') === 'BASKET PLANTS|BEDDING PLANTS|SHRUBS', navLabels);
+    check('HOME is active on first load',
+        $$('#sidebar-nav .nav-btn')[0].classList.contains('active'));
+
+    // ---- home view ----
+    check('home view shows the logo', !!$('#main-content .home-view img'));
+    check('home view shows the price list heading',
+        ($('#main-content .home-title') || {}).textContent === 'Price List');
+    check('last updated date is shown',
+        /2026/.test(($('#main-content .home-updated') || {}).textContent || ''),
+        ($('#main-content .home-updated') || {}).textContent);
+
+    // ---- category view ----
+    $$('#sidebar-nav .nav-btn')[2].click();   // BEDDING PLANTS
+    await wait(10);
+    let cards = $$('#main-content .product-card');
+    check('category view lists its two products', cards.length === 2, cards.length);
+    check('products are sorted by name',
+        cards.map(c => c.querySelector('.prod-name').textContent.trim()).join('|') === 'Geranium|Petunia',
+        cards.map(c => c.querySelector('.prod-name').textContent.trim()));
+    check('stock tint class applied',
+        cards[0].className.indexOf('card-low') !== -1, cards[0].className);
+    check('category class applied',
+        cards[0].className.indexOf('cat-bedding-plants') !== -1, cards[0].className);
+    check('offer text rendered',
+        cards[0].querySelector('.prod-offer').textContent === 'Bundle of 4');
+    check('comment rendered',
+        cards[0].querySelector('.comment-label').textContent === 'New delivery Friday');
+    check('A-Z rail visible in a category',
+        $('#az-rail').classList.contains('visible'));
+    check('A-Z rail has 26 letters', $$('#az-rail .az-letter').length === 26);
+
+    // ---- A-Z jump ----
+    const gLetter = $$('#az-rail .az-letter').find(l => l.textContent === 'G');
+    check('letter G is marked available', !!gLetter && gLetter.classList.contains('available'));
+    gLetter.click();   // must not throw (scrollIntoView is stubbed)
+
+    // ---- '#' names ----
+    $$('#sidebar-nav .nav-btn')[3].click();   // SHRUBS
+    await wait(10);
+    check('names starting with a digit go under #',
+        $$('#az-rail .az-letter')[0].textContent === '#',
+        $$('#az-rail .az-letter').map(l => l.textContent).slice(0, 3));
+    check('out of stock card tinted',
+        $('#main-content .product-card').className.indexOf('card-out') !== -1);
+
+
+    // ---- search ----
+    const input = $('#main-search');
+    const type = async value => {
+        input.value = value;
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+        await wait(280);   // debounce is 220ms
+    };
+
+    await type('shade');
+    cards = $$('#main-content .product-card');
+    check('search matches a variety tag', cards.length === 1, cards.length);
+    check('matched variety is shown as a badge',
+        cards.length === 1 && cards[0].querySelector('.prod-tag').textContent === 'Shade',
+        cards.length ? (cards[0].querySelector('.prod-tag') || {}).textContent : '');
+    check('clear button is visible while searching',
+        $('#search-clear').classList.contains('visible'));
+
+    await type('bundle');
+    check('search matches the offer text', $$('#main-content .product-card').length === 1);
+
+    await type('friday geranium');
+    check('every word must match', $$('#main-content .product-card').length === 1);
+
+    await type('PETUNIA');
+    check('search is case-insensitive', $$('#main-content .product-card').length === 1);
+
+    await type('zzz');
+    check('no-results state shown', !!$('#main-content .empty-state'));
+
+    $('#search-clear').click();
+    await wait(10);
+    check('clearing the search returns home', !!$('#main-content .home-view'));
+    check('search box is empty', input.value === '');
+
+    // ---- PIN dialog ----
+    $('#mgmt-btn').click();
+    check('PIN dialog opens', $('#pin-modal').classList.contains('open'));
+
+    $('#pin-login').click();
+    await wait(10);
+    check('empty PIN is rejected locally',
+        $('#pin-error').hidden === false && /enter the PIN/i.test($('#pin-error').textContent));
+    check('no request sent for an empty PIN', calls.fetch.length === 0);
+
+    $('#pin-field').value = '0000';
+    window.__nextStatus = 401;
+    $('#pin-login').click();
+    await wait(30);
+    check('wrong PIN shows an error',
+        /Incorrect PIN/i.test($('#pin-error').textContent), $('#pin-error').textContent);
+    check('request went to the API',
+        calls.fetch.length === 1 && calls.fetch[0].url.indexOf('/api/products') !== -1,
+        calls.fetch.map(c => c.url));
+    check('PIN is sent in the header',
+        calls.fetch[0].options.headers['x-admin-pin'] === '0000');
+    check('action is verify',
+        JSON.parse(calls.fetch[0].options.body).action === 'verify');
+
+    $('#pin-field').value = '1234';
+    window.__nextStatus = 429;
+    $('#pin-login').click();
+    await wait(30);
+    check('rate limiting message shown',
+        /Too many attempts/i.test($('#pin-error').textContent), $('#pin-error').textContent);
+
+    $('#pin-field').value = '1234';
+    $('#pin-login').click();
+    await wait(30);
+    check('correct PIN is remembered for management',
+        window.sessionStorage.getItem('adminPin') === '1234');
+
+    $('#pin-cancel').click();
+    check('PIN dialog closes', !$('#pin-modal').classList.contains('open'));
+
+    console.log('\nfailures: ' + summary());
+    process.exit(summary() ? 1 : 0);
+})();

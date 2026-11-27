@@ -1,20 +1,41 @@
 {
-  "name": "Old Forge Nursery Price List",
-  "short_name": "Price List",
-  "start_url": "index.html",
-  "display": "standalone",
-  "background_color": "#f4f4f4",
-  "theme_color": "#2e7d32",
-  "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "icon-192.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
+    "name": "The Old Forge Nursery - Price List",
+    "short_name": "Price List",
+    "description": "Live plant price list for The Old Forge Nursery",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "fullscreen",
+    "display_override": ["fullscreen", "standalone"],
+    "orientation": "any",
+    "background_color": "#f5f5f5",
+    "theme_color": "#2e7d32",
+    "lang": "en-GB",
+    "categories": ["business", "shopping"],
+    "icons": [
+        {
+            "src": "icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ],
+    "shortcuts": [
+        {
+            "name": "Management",
+            "short_name": "Manage",
+            "url": "./management.html"
+        }
+    ]
 }

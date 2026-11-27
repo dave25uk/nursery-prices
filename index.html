@@ -2,68 +2,74 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>The Old Forge Nursery</title>
-    <link rel="stylesheet" href="style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#2e7d32">
+    <meta name="description" content="Live plant price list for The Old Forge Nursery">
+    <title>The Old Forge Nursery - Price List</title>
+
     <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon-192.png" sizes="192x192">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <meta name="apple-mobile-web-app-title" content="Price List">
+
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Loaded with defer so the order is kept and the page paints first. -->
+    <script src="config.js" defer></script>
+    <script src="shared.js" defer></script>
+    <script src="vendor/supabase.js" defer></script>
+    <script src="app.js" defer></script>
 </head>
 <body>
-
     <div class="app-container">
+
         <header class="header">
             <h1>The Old Forge Nursery</h1>
             <div class="search-wrapper">
-                <input type="text" id="main-search" placeholder="Search products..." oninput="app.handleSearch()">
+                <input type="text" id="main-search" placeholder="Search plants, varieties or keywords"
+                       autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                       enterkeyhint="search" aria-label="Search products">
+                <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">&#10005;</button>
             </div>
         </header>
 
-<aside class="sidebar">
-    <div id="sidebar-nav" class="sidebar-nav-links">
-        </div>
+        <aside class="sidebar">
+            <div class="sidebar-nav-links" id="sidebar-nav"></div>
+            <div class="sidebar-footer">
+                <button type="button" id="mgmt-btn" class="nav-btn mgmt-btn">Management</button>
+            </div>
+        </aside>
 
-    <div class="mgmt-btn" onclick="app.openManagement()">
-        Management
-    </div>
-</aside>
+        <main class="content" id="main-content"></main>
 
-        <main class="content" id="main-content">
-            </main>
     </div>
 
     <div class="az-rail" id="az-rail"></div>
+    <div class="net-banner" id="net-banner" hidden></div>
 
-<script src="app.js"></script>
-<script>
-    if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-            navigator.serviceWorker.register('./sw.js')
-                .then(reg => console.log('Service Worker Registered'))
-                .catch(err => console.log('Service Worker Failed', err));
-        });
-    }
-</script>
-<div id="pin-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; align-items:center; justify-content:center;">
-    <div style="background:white; padding:30px; border-radius:15px; text-align:center; width:80%; max-width:300px;">
-        <h3 style="margin-top:0;">Management Login</h3>
-        
-        <!-- NEW ERROR MESSAGE HERE -->
-        <div id="pin-error" style="display:none; color: #d32f2f; font-size: 14px; font-weight: bold; margin-bottom: 10px;">
-            Incorrect PIN. Please try again.
-        </div>
-
-        <!-- ADDED oninput TO CLEAR THE ERROR -->
-        <input type="password" id="pin-field" inputmode="numeric" pattern="[0-9]*" placeholder="Enter PIN" 
-               oninput="document.getElementById('pin-error').style.display='none'"
-               style="width:100%; padding:15px; font-size:24px; text-align:center; border:2px solid #ccc; border-radius:10px; margin-bottom:15px;">
-        
-        <div style="display:flex; gap:10px;">
-            <button onclick="document.getElementById('pin-modal').style.display='none'" style="flex:1; padding:10px; border:none; border-radius:5px;">Cancel</button>
-            <button onclick="app.verifyPin()" style="flex:1; padding:10px; border:none; border-radius:5px; background:var(--nursery-green); color:white; font-weight:bold;">Login</button>
+    <div class="modal-overlay" id="pin-modal">
+        <div class="modal-card modal-card-narrow">
+            <h3 class="modal-title">Management Login</h3>
+            <div class="form-error" id="pin-error" hidden></div>
+            <input type="password" id="pin-field" class="pin-field" inputmode="numeric"
+                   maxlength="32" placeholder="PIN" autocomplete="off" aria-label="Admin PIN">
+            <div class="btn-row">
+                <button type="button" id="pin-cancel" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="pin-login" class="btn btn-primary">Login</button>
+            </div>
         </div>
     </div>
-</div>
+
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('./sw.js').catch(function (error) {
+                    console.warn('Service worker could not be registered', error);
+                });
+            });
+        }
+    </script>
 </body>
 </html>
