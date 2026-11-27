@@ -10,6 +10,9 @@ the list.
 - **`management.html`** - add, edit and delete products. Every write goes through
   `/api/products`, which requires the admin PIN.
 
+**Live site:** <https://nursery-prices.vercel.app> (the PIN lives only in the
+Vercel `ADMIN_PIN` environment variable - never in this repo).
+
 ## Files
 
 | File | Purpose |
