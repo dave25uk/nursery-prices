@@ -4,8 +4,9 @@
    Notes:
    - Every `dvh` height is preceded by a `vh` fallback because Silk on Fire OS
      is older than Chromium 108 and would otherwise ignore the rule entirely.
-   - The layout switches to a compact (top strip) layout on portrait tablets and
-     on short/wide screens via the media query near the bottom.
+   - The sidebar keeps its own column down to 601px wide (squeezed to 200px on
+     portrait tablets); it only flattens into a top strip on phones and on very
+     short landscape screens. See the media queries near the bottom.
    ========================================================================== */
 
 :root {
@@ -703,11 +704,47 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
     cursor: pointer;
 }
 
+/* ------------------------------ Narrow tablet --------------------------- */
+
+/* Tablet portrait (a Fire HD 8 reports ~800 CSS px wide). The categories stay a
+   vertical list -- a single scrolling row pushes half of them past the right
+   edge, and a touch screen gives no hint that it scrolls -- but the column is
+   squeezed to 200px so the price list still gets the rest of the screen. */
+@media (min-width: 601px) and (max-width: 900px) {
+
+    :root { --sidebar-width: 200px; }
+
+    .header { padding: 7px 12px; }
+    .header h1 { font-size: 13px; letter-spacing: 1.5px; }
+    #main-search { font-size: 17px; }
+
+    .sidebar { padding: 10px 8px 12px; gap: 8px; }
+    .sidebar-nav-links { gap: 8px; }
+
+    .nav-btn {
+        padding: 13px 10px;
+        font-size: 15px;
+        border-left-width: 10px;
+        border-radius: 10px;
+    }
+
+    .mgmt-btn, .logout-btn { padding: 10px 8px; font-size: 11px; }
+    .sidebar-caption { font-size: 11px; }
+
+    .content { padding: 12px 52px 20px 12px; }
+    .product-card { padding: 12px; border-left-width: 12px; }
+    .prod-name { font-size: 19px; }
+    .prod-price { font-size: 19px; padding: 8px 12px; min-width: 90px; }
+
+    .az-rail { width: 42px; }
+}
+
 /* -------------------------- Compact / small screens --------------------- */
 
-/* The Fire HD 8 is short in landscape (~533 CSS px) and narrow in portrait, so
-   both collapse to the same single-column layout with a top strip. */
-@media (max-width: 900px), (max-height: 620px) {
+/* Phones in either orientation, plus anything really short (a landscape phone
+   is ~375 CSS px tall). Only these collapse to a single column with the
+   categories as a top strip -- tablets keep the vertical list above. */
+@media (max-width: 600px), (max-height: 480px) {
 
     .app-container {
         grid-template-columns: 1fr;

@@ -19,7 +19,7 @@ Vercel `ADMIN_PIN` environment variable - never in this repo).
 | File | Purpose |
 | --- | --- |
 | `index.html` / `management.html` | The two pages |
-| `style.css` | All styling, including the compact layout for tablets/phones |
+| `style.css` | All styling. The category sidebar keeps its own column down to 601px wide (squeezed to 200px on tablets) so the categories stay a vertical list; only phones (≤600px) and very short landscape screens (≤480px tall) collapse to the scrolling top strip |
 | `config.js` | Supabase URL + public anon key |
 | `shared.js` | Helpers both pages use: escaping, category colours, stock tints, the search (ranking + typo tolerance), sidebar buttons, dialogs and screen-reader announcements |
 | `app.js` | Price list logic |
