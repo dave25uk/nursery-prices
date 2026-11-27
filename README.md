@@ -8,7 +8,8 @@ the list.
   search box across the top, A-Z jumping rail on the right, offline copy of the
   last data, and a PIN dialog that leads to management.
 - **`management.html`** - add, edit and delete products. Every write goes through
-  `/api/products`, which requires the admin PIN.
+  `/api/products`, which needs an admin session (see "How the PIN works" below).
+  Deletes are undone from a toast rather than confirmed with a dialog.
 
 **Live site:** <https://nursery-prices.vercel.app> (the PIN lives only in the
 Vercel `ADMIN_PIN` environment variable - never in this repo).
@@ -20,7 +21,7 @@ Vercel `ADMIN_PIN` environment variable - never in this repo).
 | `index.html` / `management.html` | The two pages |
 | `style.css` | All styling, including the compact layout for tablets/phones |
 | `config.js` | Supabase URL + public anon key |
-| `shared.js` | Small helpers shared by both pages (escaping, A-Z, formatting) |
+| `shared.js` | Helpers both pages use: escaping, category colours, stock tints, the search (ranking + typo tolerance), sidebar buttons, dialogs and screen-reader announcements |
 | `app.js` | Price list logic |
 | `admin.js` | Management logic |
 | `sw.js` | Service worker: offline caching |
@@ -98,9 +99,24 @@ the anon key cannot change anything even if someone reads the page source.
 | `SUPABASE_URL` | e.g. `https://xxxx.supabase.co` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-side only. Never put this in `config.js` |
 | `ADMIN_PIN` | PIN typed on the price list page. Use 6+ digits |
+| `SESSION_SECRET` | Optional. Signs the session cookie; defaults to `ADMIN_PIN`, which is fine for one shop |
 
-The PIN is checked on the server for every write. Ten wrong attempts from one
-address lock that address out for five minutes (see `api/products.js`).
+## How the PIN works
+
+The PIN is typed once on the price list page and posted to `/api/products` with
+`action: 'verify'`. The server answers with a **signed, HttpOnly session cookie**
+(`forge_admin`, eight hours). The page never stores the PIN - not in
+`localStorage`, not in `sessionStorage` - it only remembers that a session exists
+so it can skip the dialog. Every later write carries the cookie automatically
+(`credentials: 'same-origin'`) and the server checks the signature.
+
+- The cookie is `HttpOnly` (page scripts cannot read it), `SameSite=Strict` and
+  `Secure` whenever the request arrived over HTTPS.
+- `action: 'logout'` clears it.
+- Ten wrong PINs from one address lock that address out for five minutes (see
+  `api/products.js`). An expired cookie is not counted as a wrong PIN, so the shop
+  cannot lock itself out just by leaving the page open overnight.
+- Changing `ADMIN_PIN` (or `SESSION_SECRET`) invalidates every existing cookie.
 
 The GitHub action in `.github/workflows/keep_alive.yml` needs the repository
 secrets `SUPABASE_URL` and `SUPABASE_KEY` (the anon key) to keep the free-tier

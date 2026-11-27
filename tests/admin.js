@@ -2,7 +2,7 @@ const { makePage, check, wait, summary } = require('./harness');
 
 (async () => {
     const { window, calls } = makePage('management.html', w => {
-        w.sessionStorage.setItem('adminPin', '1234');
+        w.sessionStorage.setItem('adminSession', '1');
     });
 
     await wait(80);
@@ -54,7 +54,9 @@ const { makePage, check, wait, summary } = require('./harness');
     check('update sends the new price', updateBody.product && updateBody.product.price === '2.50', updateBody.product);
     check('varieties are saved back as a list', updateBody.product && updateBody.product.tags === 'Trailing, Shade',
         updateBody.product && updateBody.product.tags);
-    check('PIN travels with the write', update.options.headers['x-admin-pin'] === '1234');
+    check('the write relies on the session cookie, not the PIN',
+        !update.options.headers['x-admin-pin'] && update.options.credentials === 'same-origin',
+        update.options);
     check('editor closes after saving', !$('#edit-modal').classList.contains('open'));
     check('a confirmation toast is shown', $('#toast').classList.contains('visible'));
 
@@ -132,20 +134,44 @@ const { makePage, check, wait, summary } = require('./harness');
     check('clearing the search restores the full list', $$('#main-content .product-card').length === 4,
         $$('#main-content .product-card').length);
 
-    // ---- delete ----
+    // ---- keyboard: Enter on a card opens the editor, as with a tap ----
+    const firstCard = $$('#main-content .product-card')[0];
+    firstCard.focus();
+    firstCard.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await wait(10);
+    check('a card opens from the keyboard', $('#edit-modal').classList.contains('open'));
+    check('the keyboard card is the one that opened',
+        window.app.editingId === firstCard.dataset.id, window.app.editingId);
+    $('#cancel-btn').click();
+
+    // ---- delete (undone from the toast, with no confirm box) ----
     $$('#main-content .product-card')[0].click();
     await wait(10);
     const rowsBefore = calls.fetch.length;
+    const confirmsBeforeDelete = calls.confirms.length;
     $('#delete-btn').click();
     await wait(60);
     const remove = calls.fetch[calls.fetch.length - 1];
     const removeBody = remove ? JSON.parse(remove.options.body) : {};
-    check('delete asks for confirmation', calls.confirms.length > 0 &&
-        /cannot be undone/i.test(calls.confirms[calls.confirms.length - 1]));
+    check('delete does not stop at a confirm box',
+        calls.confirms.length === confirmsBeforeDelete, calls.confirms);
     check('delete is posted with the row id',
         calls.fetch.length > rowsBefore && removeBody.action === 'delete' &&
         removeBody.id === '44444444-4444-4444-4444-444444444444', removeBody);
     check('editor closes after deleting', !$('#edit-modal').classList.contains('open'));
+    check('the toast offers an undo',
+        $('#toast-action').hidden === false && /undo/i.test($('#toast-action').textContent),
+        $('#toast-action').textContent);
+
+    const beforeUndo = calls.fetch.length;
+    $('#toast-action').click();
+    await wait(60);
+    const undo = calls.fetch[calls.fetch.length - 1];
+    const undoBody = undo ? JSON.parse(undo.options.body) : {};
+    check('undo puts the product back',
+        calls.fetch.length > beforeUndo && undoBody.action === 'create' &&
+        undoBody.product.name === 'Fuchsia' && undoBody.product.category === 'Basket Plants',
+        undoBody);
 
     // ---- rejection handling ----
     window.app.openModal(null);
@@ -160,7 +186,33 @@ const { makePage, check, wait, summary } = require('./harness');
 
     // ---- logout ----
     $('#logout-btn').click();
-    check('logging out clears the PIN', window.sessionStorage.getItem('adminPin') === null);
+    await wait(30);
+    check('logging out clears the session marker',
+        window.sessionStorage.getItem('adminSession') === null);
+    check('logging out clears the cookie server side',
+        calls.fetch[calls.fetch.length - 1].url.indexOf('/api/products') !== -1 &&
+        JSON.parse(calls.fetch[calls.fetch.length - 1].options.body).action === 'logout');
+
+    check('logging out returns to the shop page', calls.navigations.length === 1, calls.navigations);
+
+    // ---- a cookie that expires while the page is open ----
+    window.sessionStorage.setItem('adminSession', '1');
+    window.app.openModal(null);
+    $('#edit-name').value = 'Rose';
+    $('#edit-price').value = '9.00';
+    const navsBefore = calls.navigations.length;
+    const alertsBefore = calls.alerts.length;
+    window.__nextStatus = 401;
+    $('#save-btn').click();
+    await wait(60);
+    check('a 401 sends you back to the shop page',
+        calls.navigations.length === navsBefore + 1, calls.navigations);
+    check('a 401 says the login has expired',
+        calls.alerts.length > alertsBefore &&
+        /expired/i.test(calls.alerts[calls.alerts.length - 1]), calls.alerts);
+    check('the marker is dropped on the way out',
+        window.sessionStorage.getItem('adminSession') === null);
+
 
     console.log('\nfailures: ' + summary());
     process.exit(summary() ? 1 : 0);

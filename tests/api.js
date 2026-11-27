@@ -84,6 +84,19 @@ function makeRes() {
     check('other callers are unaffected',
         (await call({ headers: { 'x-admin-pin': ADMIN_PIN, 'x-forwarded-for': '10.0.0.2' }, body: { action: 'verify' } })).statusCode === 200);
 
+    // A shop that mistyped the PIN too often should not lose the session it
+    // already has: the lockout guards the PIN, not the cookie.
+    const goodSession = (await call({
+        headers: { 'x-admin-pin': ADMIN_PIN, 'x-forwarded-for': '10.0.0.3' },
+        body: { action: 'verify' }
+    })).headers['Set-Cookie'].split(';')[0];
+    const lockedWithCookie = await call({
+        headers: { cookie: goodSession, 'x-forwarded-for': '10.9.9.9' },
+        body: { action: 'session' }
+    });
+    check('a valid session survives the lockout',
+        lockedWithCookie.statusCode === 200, lockedWithCookie.statusCode);
+
     // ---- validation ----
     upstream.length = 0;
     res = await post({ action: 'frobnicate' });
@@ -173,6 +186,75 @@ function makeRes() {
         res.statusCode === 500 && !!res.body.error, res.body);
 
     check('responses are never cached', res.headers['Cache-Control'] === 'no-store', res.headers);
+
+    // ---- session cookie ----
+    upstream.length = 0;
+    global.fetch = async (url, options) => {
+        upstream.push({ url: String(url), options: options || {} });
+        return { ok: true, status: 200, json: async () => ([{ id: 'new-id' }]) };
+    };
+
+    res = await call({ headers: { 'x-admin-pin': ADMIN_PIN, 'x-forwarded-for': '10.1.1.1' }, body: { action: 'verify' } });
+    const setCookie = res.headers['Set-Cookie'] || '';
+    const cookie = setCookie.split(';')[0];
+    check('a correct PIN issues a session cookie',
+        res.statusCode === 200 && /^forge_admin=/.test(cookie) && cookie.length > 20, setCookie);
+    check('the cookie is HttpOnly and SameSite=Strict',
+        /HttpOnly/i.test(setCookie) && /SameSite=Strict/i.test(setCookie), setCookie);
+    check('the cookie lasts the session TTL', /Max-Age=28800/.test(setCookie), setCookie);
+    check('the cookie is not marked Secure over plain HTTP', !/Secure/i.test(setCookie), setCookie);
+
+    const sentSecure = await call({
+        headers: { 'x-admin-pin': ADMIN_PIN, 'x-forwarded-for': '10.1.1.3', 'x-forwarded-proto': 'https' },
+        body: { action: 'verify' }
+    });
+    check('the cookie is Secure behind HTTPS',
+        /Secure/i.test(sentSecure.headers['Set-Cookie'] || ''), sentSecure.headers['Set-Cookie']);
+
+    const wrongPin = await call({ headers: { 'x-admin-pin': 'nope', 'x-forwarded-for': '10.1.1.4' }, body: { action: 'verify' } });
+    check('a wrong PIN is not handed a cookie', !wrongPin.headers['Set-Cookie'], wrongPin.headers);
+
+    res = await call({ headers: { cookie, 'x-forwarded-for': '10.1.1.5' }, body: { action: 'session' } });
+    check('a valid cookie answers the session check',
+        res.statusCode === 200 && res.body.session === true, res.body);
+
+    res = await call({ headers: { 'x-forwarded-for': '10.1.1.5' }, body: { action: 'session' } });
+    check('no cookie means no session', res.statusCode === 401, res.statusCode);
+
+    res = await call({
+        headers: { cookie: cookie.slice(0, -1) + (cookie.slice(-1) === 'A' ? 'B' : 'A'), 'x-forwarded-for': '10.1.1.6' },
+        body: { action: 'session' }
+    });
+    check('a tampered cookie is refused', res.statusCode === 401, res.statusCode);
+
+    res = await call({ headers: { cookie: 'forge_admin=12345', 'x-forwarded-for': '10.1.1.7' }, body: { action: 'session' } });
+    check('an unsigned cookie is refused', res.statusCode === 401, res.statusCode);
+
+    // The whole point: a write needs no PIN header once the cookie is set.
+    upstream.length = 0;
+    res = await call({
+        headers: { cookie, 'x-forwarded-for': '10.1.1.8' },
+        body: { action: 'create', product: { category: 'Shrubs', name: 'Acer', price: '9' } }
+    });
+    check('a valid cookie authorises a write',
+        res.statusCode === 200 && upstream.length === 1, { status: res.statusCode, body: res.body });
+
+    res = await call({ headers: { 'x-forwarded-for': '10.1.1.9' }, body: { action: 'create', product: { category: 'Shrubs', name: 'Acer', price: '9' } } });
+    check('a write without a cookie or PIN is refused', res.statusCode === 401, res.statusCode);
+
+    res = await call({ headers: { 'x-forwarded-for': '10.1.1.10' }, body: { action: 'logout' } });
+    check('logging out clears the cookie',
+        res.statusCode === 200 && /Max-Age=0/.test(res.headers['Set-Cookie'] || ''), res.headers);
+
+    check('logging out needs no PIN', res.statusCode === 200);
+
+    // An old page that still sends the PIN can write in one go, and is handed a
+    // cookie on the way out instead of a bare success.
+    upstream.length = 0;
+    res = await call({ headers: { 'x-admin-pin': ADMIN_PIN, 'x-forwarded-for': '10.1.1.11' }, body: { action: 'delete', id: '22222222-2222-2222-2222-222222222222' } });
+    check('a PIN-only write still works', res.statusCode === 200 && upstream.length === 1, res.body);
+    check('a PIN-only write is upgraded to a cookie',
+        /^forge_admin=/.test((res.headers['Set-Cookie'] || '')), res.headers);
 
     console.log('\nfailures: ' + summary());
     process.exit(summary() ? 1 : 0);

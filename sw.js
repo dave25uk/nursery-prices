@@ -10,7 +10,7 @@
  * IMPORTANT: bump CACHE_VERSION whenever you deploy, so the new files are
  * precached immediately instead of waiting for the second visit.
  */
-const CACHE_VERSION = 'v16';
+const CACHE_VERSION = 'v17';
 const CACHE_NAME = 'forge-nursery-' + CACHE_VERSION;
 
 const PRECACHE = [

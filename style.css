@@ -34,6 +34,21 @@ html, body {
 
 * { -webkit-tap-highlight-color: transparent; }
 
+/* Labels for the search box, the A-Z select and the live region: read by a
+ * screen reader, no pixels used. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
 .app-container {
     display: grid;
     grid-template-columns: var(--sidebar-width) 1fr;
@@ -113,6 +128,33 @@ html, body {
 
 .search-clear.visible { display: flex; }
 .search-clear:active { background: #cfd8dc; }
+
+/* Keyboard version of the A-Z rail. It stays off screen until it is tabbed
+ * to, so it costs no space on the tablet but is still a real focus stop. */
+.az-select {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.az-select:focus {
+    position: static;
+    left: auto;
+    width: auto;
+    height: auto;
+    opacity: 1;
+    padding: 8px 10px;
+    font-family: inherit;
+    font-size: 16px;
+    border: 2px solid var(--nursery-green);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--text);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
 
 /* ------------------------------- Sidebar -------------------------------- */
 
@@ -337,6 +379,35 @@ html, body {
 .card-low { background-color: #fff4e5; border-color: #ffb74d; }
 .card-out { background-color: #ffebee; border-color: #ef5350; }
 
+/* Management cards are one big button, so they need a press state, a focus
+ * ring and room for the pencil. */
+.product-card.is-editable {
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.product-card.is-editable .prod-main { flex: 1; width: auto; min-width: 0; }
+.product-card.is-editable:active { background: #eef4ee; }
+.product-card.is-editable:focus { outline: none; }
+.product-card.is-editable:focus-visible {
+    outline: 3px solid var(--nursery-green);
+    outline-offset: 2px;
+}
+
+/* "View All" is grouped by category, and each card says which one it is in. */
+.category-label {
+    display: inline-block;
+    margin-right: 8px;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: #eceff1;
+    color: #455a64;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
 /* ------------------------------- Empty state ---------------------------- */
 
 .empty-state {
@@ -423,39 +494,31 @@ html, body {
 
 /* --------------------------------- Modals ------------------------------- */
 
-.modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.72);
-    z-index: 1000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 12px;
-}
-
-.modal-overlay.open { display: flex; }
-
-.modal-card {
-    background: #fff;
-    width: 100%;
+/* These are native <dialog> elements: the browser traps the focus, closes on
+ * Escape and dims the page through ::backdrop, none of which a div overlay
+ * gets for free. shared.js falls back to an `open` attribute on old browsers. */
+dialog.modal {
+    width: calc(100% - 24px);
     max-width: 520px;
     /* Short screens (Fire HD 8 is only ~533 CSS px tall in landscape) must be
        able to scroll the whole form, otherwise Save becomes unreachable. */
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 18px;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+    color: var(--text);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
-    border-radius: 16px;
-    padding: 18px;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
 }
 
-.modal-card-narrow { max-width: 320px; }
+dialog.modal-narrow { max-width: 320px; }
+
+dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
 
 .modal-title {
     margin: 0 0 14px;
@@ -534,6 +597,13 @@ html, body {
 .pin-field:focus {
     border-color: var(--nursery-green);
     box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.15);
+}
+
+/* The category dialog reuses the PIN box, minus the digits styling. */
+.pin-field-text {
+    font-size: 18px;
+    letter-spacing: 0;
+    text-align: left;
 }
 
 .btn-row {
@@ -785,6 +855,10 @@ html, body {
     left: 50%;
     bottom: 16px;
     transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
     max-width: 90vw;
     padding: 12px 20px;
     border-radius: 10px;
@@ -795,9 +869,31 @@ html, body {
     text-align: center;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
     opacity: 0;
-    pointer-events: none;
+    pointer-events: none;          /* never in the way while hidden */
     transition: opacity 0.2s ease;
     z-index: 2000;
 }
 
-.toast.visible { opacity: 1; }
+.toast.visible { opacity: 1; pointer-events: auto; }
+
+/* A deleted product can be put back for a few seconds. Undo beats a confirm
+ * box here: a hurry-tap on the tablet cannot lose a whole row. */
+.toast-action {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 2px solid #fff;
+    border-radius: 8px;
+    background: none;
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.toast-action:active { background: rgba(255, 255, 255, 0.2); }
+.toast-action[hidden] { display: none; }

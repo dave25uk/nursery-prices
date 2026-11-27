@@ -26,15 +26,15 @@
         <header class="header">
             <h1>Management</h1>
             <div class="search-wrapper">
+                <label class="visually-hidden" for="main-search">Search all products</label>
                 <input type="text" id="main-search" placeholder="Search all products"
-                       autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-                       aria-label="Search products">
+                       autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
                 <button type="button" id="search-clear" class="search-clear" aria-label="Clear search">&#10005;</button>
             </div>
         </header>
 
-        <aside class="sidebar">
-            <div class="sidebar-nav-links" id="sidebar-nav"></div>
+        <aside class="sidebar" aria-label="Categories">
+            <div class="sidebar-nav-links" id="sidebar-nav" role="group" aria-label="Product categories"></div>
             <div class="sidebar-footer">
                 <div class="sidebar-caption" id="sidebar-caption"></div>
                 <button type="button" id="back-btn" class="nav-btn mgmt-btn">Back to Shop</button>
@@ -42,82 +42,85 @@
             </div>
         </aside>
 
-        <main class="content" id="main-content"></main>
+        <main class="content" id="main-content" tabindex="-1"></main>
 
     </div>
+
+    <p class="visually-hidden" id="sr-status" role="status" aria-live="polite"></p>
 
     <!-- Add / edit a product -->
-    <div class="modal-overlay" id="edit-modal">
-        <div class="modal-card">
-            <h3 class="modal-title" id="edit-title">Edit Product</h3>
+    <dialog class="modal" id="edit-modal" aria-labelledby="edit-title">
+        <h3 class="modal-title" id="edit-title">Edit Product</h3>
 
-            <div class="field">
-                <label for="edit-cat">Category</label>
-                <select id="edit-cat"></select>
-            </div>
-
-            <div class="field">
-                <label for="edit-name">Product name</label>
-                <input type="text" id="edit-name" maxlength="120" autocomplete="off"
-                       placeholder="e.g. Petunia">
-            </div>
-
-            <div class="field">
-                <label for="edit-price">Price</label>
-                <input type="text" id="edit-price" maxlength="40" autocomplete="off"
-                       placeholder="e.g. 3.50 or 3 for 10">
-            </div>
-
-            <div class="field">
-                <label for="edit-offer">Offer (optional)</label>
-                <input type="text" id="edit-offer" maxlength="60" autocomplete="off"
-                       placeholder="e.g. Bundle of 6">
-            </div>
-
-            <div class="field">
-                <label for="edit-stock">Stock</label>
-                <select id="edit-stock">
-                    <option value="">In Stock (no label)</option>
-                    <option value="Low Stock">Low Stock</option>
-                    <option value="Out of Stock">Out of Stock</option>
-                </select>
-            </div>
-
-            <div class="field">
-                <label>Varieties (optional)</label>
-                <div id="tags-container"></div>
-                <button type="button" id="add-tag-btn" class="add-tag-btn">+ Add variety</button>
-            </div>
-
-            <div class="field">
-                <label for="edit-comments">Note for staff (optional)</label>
-                <input type="text" id="edit-comments" maxlength="200" autocomplete="off"
-                       placeholder="e.g. New delivery Friday">
-            </div>
-
-            <button type="button" id="delete-btn" class="btn-link-danger" hidden>Delete this product</button>
-
-            <div class="btn-row">
-                <button type="button" id="cancel-btn" class="btn btn-secondary">Cancel</button>
-                <button type="button" id="save-btn" class="btn btn-primary">Save Product</button>
-            </div>
+        <div class="field">
+            <label for="edit-cat">Category</label>
+            <select id="edit-cat"></select>
         </div>
-    </div>
+
+        <div class="field">
+            <label for="edit-name">Product name</label>
+            <input type="text" id="edit-name" maxlength="120" autocomplete="off"
+                   placeholder="e.g. Petunia">
+        </div>
+
+        <div class="field">
+            <label for="edit-price">Price</label>
+            <input type="text" id="edit-price" maxlength="40" autocomplete="off"
+                   placeholder="e.g. 3.50 or 3 for 10">
+        </div>
+
+        <div class="field">
+            <label for="edit-offer">Offer (optional)</label>
+            <input type="text" id="edit-offer" maxlength="60" autocomplete="off"
+                   placeholder="e.g. Bundle of 6">
+        </div>
+
+        <div class="field">
+            <label for="edit-stock">Stock</label>
+            <select id="edit-stock">
+                <option value="">In Stock (no label)</option>
+                <option value="Low Stock">Low Stock</option>
+                <option value="Out of Stock">Out of Stock</option>
+            </select>
+        </div>
+
+        <div class="field">
+            <label>Varieties (optional)</label>
+            <div id="tags-container"></div>
+            <button type="button" id="add-tag-btn" class="add-tag-btn">+ Add variety</button>
+        </div>
+
+        <div class="field">
+            <label for="edit-comments">Note for staff (optional)</label>
+            <input type="text" id="edit-comments" maxlength="200" autocomplete="off"
+                   placeholder="e.g. New delivery Friday">
+        </div>
+
+        <button type="button" id="delete-btn" class="btn-link-danger" hidden>Delete this product</button>
+
+        <div class="btn-row">
+            <button type="button" id="cancel-btn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="save-btn" class="btn btn-primary">Save Product</button>
+        </div>
+    </dialog>
 
     <!-- New category -->
-    <div class="modal-overlay" id="cat-modal">
-        <div class="modal-card modal-card-narrow">
-            <h3 class="modal-title">New Category</h3>
-            <div class="form-error" id="cat-error" hidden></div>
-            <input type="text" id="cat-name" class="pin-field" maxlength="60" autocomplete="off"
-                   placeholder="Category name" style="font-size:18px; letter-spacing:0;">
-            <div class="btn-row">
-                <button type="button" id="cat-cancel" class="btn btn-secondary">Cancel</button>
-                <button type="button" id="cat-confirm" class="btn btn-primary">Continue</button>
-            </div>
+    <dialog class="modal modal-narrow" id="cat-modal" aria-labelledby="cat-title">
+        <h3 class="modal-title" id="cat-title">New Category</h3>
+        <div class="form-error" id="cat-error" hidden></div>
+        <label class="visually-hidden" for="cat-name">Category name</label>
+        <input type="text" id="cat-name" class="pin-field pin-field-text" maxlength="60"
+               autocomplete="off" placeholder="Category name">
+        <div class="btn-row">
+            <button type="button" id="cat-cancel" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="cat-confirm" class="btn btn-primary">Continue</button>
         </div>
-    </div>
+    </dialog>
 
-    <div class="toast" id="toast"></div>
+    <!-- Deletes are undone from here rather than with a confirm() box. -->
+    <div class="toast" id="toast" role="status" aria-live="polite">
+        <span id="toast-text"></span>
+        <button type="button" id="toast-action" class="toast-action" hidden>Undo</button>
+    </div>
 </body>
 </html>

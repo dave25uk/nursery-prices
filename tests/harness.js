@@ -2,7 +2,7 @@
  * See tests/README.md. */
 const fs = require('fs');
 const path = require('path');
-const { JSDOM } = require('jsdom');
+const { JSDOM, VirtualConsole } = require('jsdom');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -27,14 +27,28 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function makePage(file, setup) {
     const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+    const calls = { fetch: [], alerts: [], confirms: [], navigations: [], jsdomErrors: [] };
+
+    /* jsdom cannot follow a redirect, so leaving a page raises "Not implemented:
+     * navigation" as an error. That is expected - it is how both pages hand over -
+     * so those are counted instead of printed over the results. */
+    const virtualConsole = new VirtualConsole();
+    virtualConsole.on('jsdomError', error => {
+        const message = String(error && error.message);
+        if (/Not implemented: navigation/i.test(message)) calls.navigations.push(message);
+        else calls.jsdomErrors.push(message);
+    });
+    virtualConsole.sendTo(console, { omitJSDOMErrors: true });
+
     const dom = new JSDOM(html, {
         url: 'http://localhost/' + file,
         runScripts: 'outside-only',
-        pretendToBeVisual: true
+        pretendToBeVisual: true,
+        virtualConsole
     });
 
     const { window } = dom;
-    const calls = { fetch: [], alerts: [], confirms: [] };
 
     window.fetch = async (url, options) => {
         calls.fetch.push({ url: String(url), options: options || {} });

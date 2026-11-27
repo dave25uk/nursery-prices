@@ -1,14 +1,19 @@
 /* Management page - add / edit / delete products.
  * Requires config.js, shared.js and vendor/supabase.js (all loaded with defer).
  * Reads use the public anon key; every write goes through the PIN-protected
- * /api/products endpoint. */
+ * /api/products endpoint, which answers with an HttpOnly session cookie. */
 (function () {
     'use strict';
 
-    const { escapeHtml, categoryClass, stockClass, firstLetter, debounce, formatUpdated, parseTags } = window.Nursery;
+    const {
+        escapeHtml, categoryClass, categoryColor, stockClass, debounce, formatUpdated,
+        parseTags, searchProducts, sidebarButton, openDialog, closeDialog, announce
+    } = window.Nursery;
+
     const cfg = window.NURSERY_CONFIG || {};
     const CACHE_KEY = 'nursery_data';
-    const PIN_KEY = 'adminPin';
+    const SESSION_KEY = 'adminSession';
+    const UNDO_MS = 8000;
 
     let supabaseClient = null;
     try {
@@ -18,28 +23,46 @@
         console.error('Supabase could not start:', error);
     }
 
-    /* Every write: POST to the API with the PIN from sessionStorage. */
-    async function adminPost(payload) {
-        const pin = sessionStorage.getItem(PIN_KEY) || '';
+    /* The page holds no secret: proof of login is the HttpOnly cookie the API
+     * set when the PIN was accepted. If that has gone, the only honest thing to
+     * do is ask for the PIN again.
+     *
+     * The sessionStorage marker proves nothing - it is only a note that this tab
+     * was let in once, which is enough to tell "the session expired" apart from
+     * "this browser is throwing cookies away". */
+    function endSession(message) {
+        let wasLetIn = false;
+        try {
+            wasLetIn = sessionStorage.getItem(SESSION_KEY) === '1';
+            sessionStorage.removeItem(SESSION_KEY);
+        } catch (error) { /* private mode */ }
 
+        if (message) {
+            window.alert(wasLetIn ? message : message + ' Cookies look blocked in this browser.');
+        }
+
+        window.location.replace('index.html');
+    }
+
+    function isExpired(response) {
+        return response.status === 401;
+    }
+
+    async function adminPost(payload) {
         let response;
         try {
             response = await window.Nursery.fetchWithTimeout('/api/products', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-admin-pin': pin
-                },
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
         } catch (error) {
             throw new Error('Could not reach the server. Check the connection and try again.');
         }
 
-        if (response.status === 401) {
-            sessionStorage.removeItem(PIN_KEY);
-            window.alert('Your PIN was rejected. Please log in again.');
-            window.location.replace('index.html');
+        if (isExpired(response)) {
+            endSession('Your login has expired. Please enter the PIN again.');
             throw new Error('Unauthorized');
         }
 
@@ -72,17 +95,29 @@
         busy: false,
         searchSoon: null,
         toastTimer: null,
+        undo: null,
 
         /* ----------------------------- start-up ----------------------------- */
 
         init() {
-            if (!sessionStorage.getItem(PIN_KEY)) {
+            if (sessionStorage.getItem(SESSION_KEY) !== '1') {
                 window.location.replace('index.html');
                 return;
             }
             this.searchSoon = debounce(this.handleSearch.bind(this), 220);
             this.bindEvents();
+            this.checkSession();
             this.load();
+        },
+
+        /* The cookie is HttpOnly, so the page cannot look at it; ask the API
+         * whether it is still good before showing a form that cannot save. */
+        async checkSession() {
+            try {
+                await adminPost({ action: 'session' });
+            } catch (error) {
+                /* adminPost has already redirected the page if it is gone. */
+            }
         },
 
         async load() {
@@ -102,7 +137,7 @@
                 console.error('Products could not be loaded', error);
                 if (container) {
                     container.innerHTML = '<div class="empty-state">' +
-                        '<span class="empty-icon">⚠️</span>Could not load the products' +
+                        '<span class="empty-icon" aria-hidden="true">⚠️</span>Could not load the products' +
                         '<small>Check the connection, then reload the page.</small></div>';
                 }
             }
@@ -143,92 +178,87 @@
             const nav = document.getElementById('sidebar-nav');
             if (!nav) return;
 
-            const scroller = nav.closest('.sidebar');
-            const scrollTop = scroller ? scroller.scrollTop : 0;
+            const scrollLeft = nav.scrollLeft;
 
-            let html = '<button type="button" class="nav-btn" data-action="new-product">+ New Product</button>' +
-                '<button type="button" class="nav-btn" data-action="new-category">+ New Category</button>' +
-                '<button type="button" class="nav-btn home-btn ' +
-                (this.currentView === 'all' ? 'active' : '') + '" data-action="all">VIEW ALL STOCK</button>';
+            /* Order matters: the two "add" buttons and "view all" come first so
+             * they are always the first two taps on a tablet, then categories. */
+            let html = sidebarButton('+ New Product', { action: 'new-product', extra: 'add-btn' });
+            html += sidebarButton('+ New Category', { action: 'new-category', extra: 'add-btn add-cat-btn' });
+            html += sidebarButton('VIEW ALL STOCK', {
+                action: 'all',
+                extra: 'home-btn',
+                active: this.currentView === 'all'
+            });
 
             this.categories.forEach(category => {
-                const active = this.currentView === category ? 'active' : '';
-                html += '<button type="button" class="nav-btn ' + categoryClass(category) + ' ' + active +
-                    '" data-action="category" data-cat="' + escapeHtml(category) + '">' +
-                    escapeHtml(String(category).toUpperCase()) + '</button>';
+                html += sidebarButton(String(category).toUpperCase(), {
+                    action: 'category',
+                    category: category,
+                    active: this.currentView === category
+                });
             });
 
             nav.innerHTML = html;
-            if (scroller) scroller.scrollTop = scrollTop;
+            nav.scrollLeft = scrollLeft;
             this.revealActiveNav();
 
             const caption = document.getElementById('sidebar-caption');
             if (caption) {
-                caption.textContent = this.lastUpdated ? 'Last updated: ' + this.lastUpdated : '';
+                caption.textContent = this.lastUpdated ? 'Updated ' + this.lastUpdated : '';
             }
         },
 
-        /* In the compact layout the categories are a horizontal strip, so the
-         * active button can end up off screen. Scroll it back in, keeping clear
-         * of the pinned back / log-out buttons on the right. */
         revealActiveNav() {
             const nav = document.getElementById('sidebar-nav');
-            const scroller = nav ? nav.closest('.sidebar') : null;
             const active = nav ? nav.querySelector('.nav-btn.active') : null;
-            if (!scroller || !active) return;
-            if (scroller.scrollWidth <= scroller.clientWidth + 4) return;   // not a strip
+            if (!nav || !active) return;
+            if (nav.scrollWidth <= nav.clientWidth + 4) return;   // not a strip
 
-            let right = scroller.getBoundingClientRect().right - 8;
-            const footer = scroller.querySelector('.sidebar-footer');
-            if (footer && window.getComputedStyle(footer).position === 'sticky') {
-                right -= (footer.getBoundingClientRect().width + 12);
-            }
-
-            const view = scroller.getBoundingClientRect();
+            const view = nav.getBoundingClientRect();
             const box = active.getBoundingClientRect();
 
             if (box.left < view.left + 8) {
-                scroller.scrollLeft -= (view.left + 8 - box.left);
-            } else if (box.right > right) {
-                scroller.scrollLeft += (box.right - right);
+                nav.scrollLeft -= (view.left + 8 - box.left);
+            } else if (box.right > view.right - 8) {
+                nav.scrollLeft += (box.right - view.right + 8);
             }
         },
 
         renderAll() {
             this.currentView = 'all';
-            this.currentCategory = '';
             this.clearSearchBox();
 
+            /* Grouped by category then name, so the list reads like the shop's
+             * own shelves rather than one long alphabet. */
             const products = this.data.slice().sort((a, b) => {
                 const byCategory = String(a.category || '').localeCompare(String(b.category || ''));
-                return byCategory !== 0 ? byCategory : String(a.name || '').localeCompare(String(b.name || ''));
+                if (byCategory !== 0) return byCategory;
+                return String(a.name || '').localeCompare(String(b.name || ''));
             });
 
-            this.renderList(products, 'No products yet', 'Use "+ New Product" to add the first one.');
+            this.renderList(products, 'No products yet', 'Use "+ New Product" to add the first one.', true);
             this.renderSidebar();
         },
 
         renderCategory(category) {
             this.currentView = category;
-            this.currentCategory = category;
             this.clearSearchBox();
 
             const products = this.data
                 .filter(product => product.category === category)
                 .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
 
-            this.renderList(products, 'Nothing in this category yet',
-                'Use "+ New Product" to add one.');
+            this.renderList(products, 'Nothing in this category', 'Add a product and choose this category.', false);
             this.renderSidebar();
         },
 
-        renderList(products, emptyTitle, emptyMessage) {
+        renderList(products, emptyTitle, emptyMessage, showCategory) {
             const container = document.getElementById('main-content');
             if (!container) return;
 
             if (!products.length) {
                 container.innerHTML = '<div class="empty-state">' +
-                    '<span class="empty-icon">🌿</span>' +
+                    '<span class="empty-icon" aria-hidden="true">🌿</span>' +
                     escapeHtml(emptyTitle || 'Nothing found') +
                     (emptyMessage ? '<small>' + escapeHtml(emptyMessage) + '</small>' : '') +
                     '</div>';
@@ -236,364 +266,489 @@
             }
 
             container.innerHTML = '<div class="product-list">' +
-                products.map(product => this.card(product)).join('') +
+                products.map(product => this.card(product, showCategory)).join('') +
                 '</div>';
         },
 
-        card(product) {
+        /* Every card is a button in the management page: tapping it opens the
+         * edit form for that product. */
+        card(product, showCategory) {
             const name = product.name || '';
+            const tag = product.matchedTag
+                ? '<div class="prod-tag">' + escapeHtml(product.matchedTag) + '</div>'
+                : '';
             const offer = product.offer
                 ? '<span class="prod-offer">' + escapeHtml(product.offer) + '</span>'
                 : '';
             const stock = product.stock
                 ? '<span class="stock-label">' + escapeHtml(product.stock) + '</span>'
                 : '';
-            const category = this.currentView === 'all'
-                ? '<span class="stock-label">' + escapeHtml(product.category || '') + '</span>'
-                : '';
             const comment = product.comments
                 ? '<span class="comment-label">' + escapeHtml(product.comments) + '</span>'
                 : '';
+            const category = showCategory && product.category
+                ? '<span class="category-label">' + escapeHtml(product.category) + '</span>'
+                : '';
+            const status = category + stock + comment;
+            const pencil = '<span class="edit-pencil" aria-hidden="true">&#9998;</span>';
 
-            return '<div class="product-card ' + stockClass(product.stock) + ' ' +
-                categoryClass(product.category) + '" data-id="' + escapeHtml(product.id) + '">' +
+            return '<div class="product-card is-editable ' + stockClass(product.stock) + ' ' +
+                categoryClass(product.category) + '" data-action="edit" data-id="' +
+                escapeHtml(product.id) + '" role="button" tabindex="0" style="--cat:' +
+                categoryColor(product.category) + '">' +
                 '<div class="prod-main">' +
                 '<div class="prod-row">' +
-                '<div class="prod-name">' + escapeHtml(name) + '</div>' +
+                '<div class="prod-name">' + escapeHtml(name) + tag + '</div>' +
                 '<div class="prod-meta">' + offer +
                 '<div class="prod-price">' + escapeHtml(product.price || '') + '</div>' +
-                '<span class="edit-pencil" aria-hidden="true">&#9998;</span>' +
                 '</div>' +
                 '</div>' +
-                ((stock || category || comment)
-                    ? '<div class="status-line">' + category + stock + comment + '</div>'
-                    : '') +
-                '</div>' +
+                (status ? '<div class="status-line">' + status + '</div>' : '') +
+                '</div>' + pencil +
                 '</div>';
         },
 
-
         /* ------------------------------ searching --------------------------- */
 
+        /* Same ranking and typo tolerance as the shop, from shared.js. */
         search(query) {
-            const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-            if (!terms.length) return [];
-
-            return this.data.filter(product => {
-                const haystack = [product.name, product.tags, product.category,
-                    product.offer, product.comments]
-                    .map(value => String(value || ''))
-                    .join(' \n ')
-                    .toLowerCase();
-
-                return terms.every(term => haystack.indexOf(term) !== -1);
-            }).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+            return searchProducts(this.data, query);
         },
 
         handleSearch() {
             const input = document.getElementById('main-search');
             const query = input ? input.value.trim() : '';
-            const clear = document.getElementById('search-clear');
-            if (clear) clear.classList.toggle('visible', !!query);
+            this.toggleClearButton(query);
 
             if (!query) {
-                this.refreshListView();
+                this.renderAll();
                 return;
             }
 
             this.currentView = 'search';
-            this.renderList(this.search(query),
-                'No matches for "' + query + '"',
-                'Try part of the name, a variety or a keyword.');
+            const results = this.search(query);
+
+            this.renderList(results, 'No matches for "' + query + '"',
+                'Try part of a plant name, a variety, or a keyword such as "shade".', true);
             this.renderSidebar();
+
+            announce(results.length
+                ? results.length + (results.length === 1 ? ' product found' : ' products found')
+                : 'No products found for ' + query);
         },
 
-        refreshListView() {
-            if (this.currentCategory) this.renderCategory(this.currentCategory);
-            else this.renderAll();
+        toggleClearButton(query) {
+            const clear = document.getElementById('search-clear');
+            if (clear) clear.classList.toggle('visible', !!query);
         },
 
         clearSearchBox() {
             const input = document.getElementById('main-search');
             if (input) input.value = '';
-            const clear = document.getElementById('search-clear');
-            if (clear) clear.classList.remove('visible');
+            this.toggleClearButton('');
         },
 
         clearSearch() {
             this.clearSearchBox();
-            this.refreshListView();
+            this.renderAll();
             const input = document.getElementById('main-search');
             if (input) input.blur();
         },
 
-
-        /* ---------------------------- edit dialog --------------------------- */
+        /* ----------------------------- edit dialog -------------------------- */
 
         findProduct(id) {
             return this.data.find(product => String(product.id) === String(id)) || null;
         },
 
+        /* The table's own vocabulary: openModal(null) is a new product,
+         * openModal(id) edits that one. */
         openModal(id) {
-            const modal = document.getElementById('edit-modal');
-            const select = document.getElementById('edit-cat');
-            if (!modal || !select) return;
+            if (id === null || id === undefined) this.openNew();
+            else this.openEdit(id);
+        },
 
-            this.editingId = (id === undefined || id === null) ? null : String(id);
-            const product = this.editingId ? this.findProduct(this.editingId) : null;
+        openEdit(id) {
+            const product = this.findProduct(id);
 
-            /* Categories: everything that exists, plus one that was just created
-             * in the "new category" dialog and has no products yet. */
-            const options = this.categories.slice();
-            if (this.pendingCategory && options.indexOf(this.pendingCategory) === -1) {
-                options.push(this.pendingCategory);
-                options.sort((a, b) => a.localeCompare(b));
+            if (!product) {
+                this.showToast('That product is no longer in the list.', null);
+                this.load();
+                return;
             }
 
-            select.innerHTML = options.map(category =>
-                '<option value="' + escapeHtml(category) + '">' + escapeHtml(category) + '</option>'
-            ).join('');
-
-            const wanted = product ? product.category : (this.pendingCategory || this.currentCategory);
-            if (wanted && options.indexOf(wanted) !== -1) select.value = wanted;
-
-            document.getElementById('edit-name').value = product ? (product.name || '') : '';
-            document.getElementById('edit-offer').value = product ? (product.offer || '') : '';
-            document.getElementById('edit-price').value = product ? (product.price || '') : '';
-            document.getElementById('edit-comments').value = product ? (product.comments || '') : '';
-
-            /* Older rows may store the words "In Stock" - treat that as blank. */
-            let stock = product ? String(product.stock || '') : '';
-            if (stock.toLowerCase() === 'in stock') stock = '';
-            document.getElementById('edit-stock').value = stock;
-
-            const tagsContainer = document.getElementById('tags-container');
-            tagsContainer.innerHTML = '';
-            const tags = product ? parseTags(product.tags) : [];
-            if (tags.length) tags.forEach(tag => this.addTagField(tag));
-            else this.addTagField('');
-
-            document.getElementById('edit-title').textContent = product ? 'Edit Product' : 'New Product';
-            document.getElementById('delete-btn').hidden = !product;
-
+            this.editingId = product.id;
             this.pendingCategory = '';
-            modal.classList.add('open');
+            this.setBusy(false);
+
+            const title = document.getElementById('edit-title');
+            if (title) title.textContent = 'Edit Product';
+
+            this.fillCategorySelect(product.category);
+            this.setValue('edit-name', product.name);
+            this.setValue('edit-price', product.price);
+            this.setValue('edit-offer', product.offer);
+            this.setStock(product.stock);
+            this.setValue('edit-comments', product.comments);
+            this.renderTags(parseTags(product.tags));
+
+            const remove = document.getElementById('delete-btn');
+            if (remove) remove.hidden = false;
+
+            openDialog(document.getElementById('edit-modal'));
         },
 
-        closeModal() {
-            const modal = document.getElementById('edit-modal');
-            if (modal) modal.classList.remove('open');
+        openNew() {
             this.editingId = null;
+            this.setBusy(false);
+
+            const title = document.getElementById('edit-title');
+            if (title) title.textContent = 'New Product';
+
+            /* Pre-select the category the user is looking at, or the one they
+             * have just created, so the usual case is one tap fewer. */
+            let category = this.pendingCategory;
+            if (!category && this.currentView !== 'all' && this.currentView !== 'search') {
+                category = this.currentView;
+            }
+            if (!category) category = this.categories[0] || '';
+
+            this.fillCategorySelect(category);
+            this.setValue('edit-name', '');
+            this.setValue('edit-price', '');
+            this.setValue('edit-offer', '');
+            this.setStock('');
+            this.setValue('edit-comments', '');
+            this.renderTags(['']);   // one blank row to type into
+
+            const remove = document.getElementById('delete-btn');
+            if (remove) remove.hidden = true;
+
+            openDialog(document.getElementById('edit-modal'));
         },
 
-        /* Variety rows are built with the DOM rather than with HTML strings, so a
-         * tag containing quotes or angle brackets cannot break the markup. */
-        addTagField(value) {
+        closeEdit() {
+            closeDialog(document.getElementById('edit-modal'));
+            this.editingId = null;
+            this.setBusy(false);
+        },
+
+        /* Keep Escape and the backdrop consistent with the Cancel button. */
+        onEditClosed() {
+            this.editingId = null;
+            this.setBusy(false);
+        },
+
+        setValue(id, value) {
+            const field = document.getElementById(id);
+            if (field) field.value = value === null || value === undefined ? '' : value;
+        },
+
+        getValue(id) {
+            const field = document.getElementById(id);
+            return field ? field.value.trim() : '';
+        },
+
+        setStock(stock) {
+            const select = document.getElementById('edit-stock');
+            if (select) select.value = stock || '';
+        },
+
+        fillCategorySelect(selected) {
+            const select = document.getElementById('edit-cat');
+            if (!select) return;
+
+            /* A category that has just been typed in is not in this.categories
+             * yet (categories come from the products), so include it by hand or
+             * the select would silently drop the choice. */
+            const list = this.categories.slice();
+            if (this.pendingCategory && list.indexOf(this.pendingCategory) === -1) {
+                list.push(this.pendingCategory);
+                list.sort((a, b) => a.localeCompare(b));
+            }
+
+            const options = ['<option value="">- choose -</option>'];
+            list.forEach(category => {
+                options.push('<option value="' + escapeHtml(category) + '">' +
+                    escapeHtml(category) + '</option>');
+            });
+            options.push('<option value="__new__">+ Add new category...</option>');
+
+            select.innerHTML = options.join('');
+            select.value = selected || '';
+        },
+
+        /* ------------------------------ varieties --------------------------- */
+
+        renderTags(tags) {
             const container = document.getElementById('tags-container');
-            if (!container) return null;
+            if (!container) return;
+            container.innerHTML = '';
+            (tags || []).forEach(tag => this.addTagRow(tag));
+            this.updateTagPlaceholders();
+        },
+
+        addTagRow(value) {
+            const container = document.getElementById('tags-container');
+            if (!container) return;
 
             const row = document.createElement('div');
             row.className = 'tag-input-row';
-
-            const input = document.createElement('input');
-            input.type = 'text';
-            input.className = 'edit-tag-item';
-            input.value = value || '';
-            input.placeholder = 'e.g. Petunia';
-            input.setAttribute('aria-label', 'Variety');
-
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'tag-remove';
-            remove.textContent = '\u2715';
-            remove.setAttribute('aria-label', 'Remove variety');
-            remove.addEventListener('click', () => {
-                if (row.parentNode) row.parentNode.removeChild(row);
-            });
-
-            row.appendChild(input);
-            row.appendChild(remove);
+            row.innerHTML =
+                '<input type="text" class="edit-tag-item" maxlength="60" autocomplete="off" ' +
+                'placeholder="e.g. Surfinia">' +
+                '<button type="button" class="tag-remove" aria-label="Remove variety">&#10005;</button>';
             container.appendChild(row);
 
-            return input;
+            const input = row.querySelector('.edit-tag-item');
+            if (input) input.value = value || '';
         },
 
+        /* Screen readers hear the position, and the placeholder stops being
+         * repeated for every row. */
+        updateTagPlaceholders() {
+            const container = document.getElementById('tags-container');
+            if (!container) return;
+            const rows = container.querySelectorAll('.edit-tag-item');
+            rows.forEach((input, index) => {
+                input.setAttribute('aria-label', 'Variety ' + (index + 1));
+            });
+        },
 
-        /* ------------------------------ saving ------------------------------ */
+        collectTags() {
+            const container = document.getElementById('tags-container');
+            if (!container) return '';
 
-        readForm() {
-            const value = id => {
-                const element = document.getElementById(id);
-                return element ? element.value.trim() : '';
-            };
-
-            const tags = Array.prototype.slice
-                .call(document.querySelectorAll('.edit-tag-item'))
+            return Array.from(container.querySelectorAll('.edit-tag-item'))
                 .map(input => input.value.trim())
-                .filter(Boolean);
+                .filter(Boolean)
+                .join(', ');
+        },
 
+        /* -------------------------------- saving ---------------------------- */
+
+        formValues() {
             return {
-                category: value('edit-cat'),
-                name: value('edit-name'),
-                offer: value('edit-offer'),
-                price: value('edit-price'),
-                stock: value('edit-stock'),
-                comments: value('edit-comments'),
-                tags: tags.join(', ')
+                category: this.getValue('edit-cat'),
+                name: this.getValue('edit-name'),
+                price: this.getValue('edit-price'),
+                offer: this.getValue('edit-offer'),
+                stock: this.getValue('edit-stock'),
+                comments: this.getValue('edit-comments'),
+                tags: this.collectTags()
             };
         },
 
-        validate(values) {
-            if (!values.category) return 'Please choose a category.';
-            if (!values.name) return 'Please enter a product name.';
-            if (values.name.length > 120) return 'The product name is too long (120 characters max).';
-            if (!values.price) return 'Please enter a price, for example 3.50.';
-            if (!/\d/.test(values.price)) return 'The price needs at least one number.';
-            if (values.price.length > 40) return 'That price is too long (40 characters max).';
-            if (values.offer.length > 60) return 'The offer text is too long (60 characters max).';
-            if (values.comments.length > 200) return 'The note is too long (200 characters max).';
-            if (values.tags.length > 400) return 'There are too many varieties saved for one product.';
-            return '';
-        },
-
-        async saveProduct() {
+        async save() {
             if (this.busy) return;
 
-            const values = this.readForm();
-            const problem = this.validate(values);
-            if (problem) {
-                window.alert(problem);
+            const product = this.formValues();
+
+            if (!product.name) { window.alert('Please enter a product name.'); return; }
+            if (!product.price) { window.alert('Please enter a price.'); return; }
+            if (!product.category || product.category === '__new__') {
+                window.alert('Please choose a category.');
                 return;
             }
 
-            const duplicate = this.data.some(product =>
-                String(product.category) === values.category &&
-                String(product.name || '').trim().toLowerCase() === values.name.toLowerCase() &&
-                String(product.id) !== String(this.editingId));
+            /* The same variety twice in one list is usually a typo, but the
+             * shop does stock one plant in two sizes, so ask rather than refuse. */
+            const clash = this.data.find(other =>
+                String(other.name || '').trim().toLowerCase() === product.name.toLowerCase() &&
+                (this.editingId === null || String(other.id) !== String(this.editingId)));
 
-            if (duplicate && !window.confirm('"' + values.name + '" already exists in ' + values.category +
-                '. Add it again anyway?')) {
+            if (clash && !window.confirm('"' + product.name + '" already exists in ' +
+                (clash.category || 'another category') + '. Save it anyway?')) {
                 return;
             }
 
             this.setBusy(true);
+
             try {
-                if (this.editingId === null) {
-                    await adminPost({ action: 'create', product: values });
+                if (this.editingId !== null) {
+                    await adminPost({ action: 'update', id: this.editingId, product: product });
+                    this.showToast('Saved "' + product.name + '"', null);
                 } else {
-                    await adminPost({ action: 'update', id: this.editingId, product: values });
+                    await adminPost({ action: 'create', product: product });
+                    this.showToast('Added "' + product.name + '"', null);
                 }
 
-                this.closeModal();
+                this.closeEdit();
                 await this.load();
-                this.showToast('Saved');
             } catch (error) {
-                window.alert(error.message || 'The change could not be saved.');
-            } finally {
+                if (error.message !== 'Unauthorized') {
+                    window.alert('The change could not be saved. ' + error.message);
+                }
                 this.setBusy(false);
             }
         },
 
-        async deleteProduct() {
-            if (this.busy || !this.editingId) return;
+        /* Deleting asks for nothing up front - the product is restored from the
+         * toast if it was a mistake. A confirm() box on a tablet is read as
+         * "tap OK" within a second, so it protects nothing. */
+        async remove() {
+            if (this.busy || this.editingId === null) return;
 
             const product = this.findProduct(this.editingId);
-            const name = product ? product.name : 'this product';
-            if (!window.confirm('Delete "' + name + '"? This cannot be undone.')) return;
+            if (!product) return;
+
+            const snapshot = {
+                name: product.name || '',
+                price: product.price || '',
+                category: product.category || '',
+                offer: product.offer || '',
+                stock: product.stock || '',
+                comments: product.comments || '',
+                tags: product.tags || ''
+            };
 
             this.setBusy(true);
+
             try {
-                await adminPost({ action: 'delete', id: this.editingId });
-                this.closeModal();
+                await adminPost({ action: 'delete', id: product.id });
+                this.closeEdit();
                 await this.load();
-                this.showToast('Deleted');
+                this.showUndo('Deleted "' + snapshot.name + '"', snapshot);
             } catch (error) {
-                window.alert(error.message || 'The product could not be deleted.');
-            } finally {
+                if (error.message !== 'Unauthorized') {
+                    window.alert('The product could not be deleted. ' + error.message);
+                }
                 this.setBusy(false);
             }
         },
 
-        /* Disable the buttons while a request is in flight so a double tap
-         * cannot create the same product twice. */
+        async undoDelete() {
+            const product = this.undo;
+            if (!product) return;
+
+            this.undo = null;
+            this.hideToast();
+
+            try {
+                await adminPost({ action: 'create', product: product });
+                this.showToast('Restored "' + product.name + '"', null);
+                await this.load();
+            } catch (error) {
+                if (error.message !== 'Unauthorized') {
+                    window.alert('The change could not be saved. ' + error.message);
+                }
+            }
+        },
+
         setBusy(busy) {
-            this.busy = busy;
-            ['save-btn', 'delete-btn', 'cancel-btn'].forEach(id => {
-                const button = document.getElementById(id);
-                if (button) button.disabled = busy;
-            });
+            this.busy = !!busy;
 
             const save = document.getElementById('save-btn');
-            if (save) save.textContent = busy ? 'Saving...' : 'Save Product';
-        },
-
-
-        /* --------------------------- new category --------------------------- */
-
-        openCategoryModal() {
-            const modal = document.getElementById('cat-modal');
-            const field = document.getElementById('cat-name');
-            const error = document.getElementById('cat-error');
-            if (!modal || !field) return;
-
-            field.value = '';
-            if (error) error.hidden = true;
-            modal.classList.add('open');
-            setTimeout(() => field.focus(), 60);
-        },
-
-        closeCategoryModal() {
-            const modal = document.getElementById('cat-modal');
-            if (modal) modal.classList.remove('open');
-        },
-
-        /* Categories are not a separate table - they come from the products - so
-         * "creating" one just opens the product form with that name filled in. */
-        confirmCategory() {
-            const field = document.getElementById('cat-name');
-            const error = document.getElementById('cat-error');
-            const raw = field ? field.value : '';
-            const name = raw.replace(/\s+/g, ' ').trim();
-
-            if (!name) {
-                if (error) { error.textContent = 'Please type a category name.'; error.hidden = false; }
-                return;
-            }
-            if (name.length > 60) {
-                if (error) { error.textContent = 'That name is too long (60 characters max).'; error.hidden = false; }
-                return;
+            if (save) {
+                save.disabled = this.busy;
+                save.textContent = this.busy ? 'Saving...' : 'Save Product';
             }
 
-            const existing = this.categories.find(category =>
-                category.toLowerCase() === name.toLowerCase());
-
-            this.closeCategoryModal();
-            this.pendingCategory = existing || name;
-            this.openModal(null);
+            const remove = document.getElementById('delete-btn');
+            if (remove) remove.disabled = this.busy;
         },
 
-        /* -------------------------------- misc ------------------------------ */
+        /* -------------------------------- toasts ---------------------------- */
 
-        showToast(message) {
+        showToast(message, action, duration) {
             const toast = document.getElementById('toast');
             if (!toast) return;
 
-            toast.textContent = message;
-            toast.classList.add('visible');
+            const text = document.getElementById('toast-text');
+            const button = document.getElementById('toast-action');
 
-            if (this.toastTimer) clearTimeout(this.toastTimer);
-            this.toastTimer = setTimeout(() => toast.classList.remove('visible'), 2000);
+            if (text) text.textContent = message;
+
+            if (button) {
+                button.hidden = !action;
+                button.textContent = action ? action.label : '';
+                button.onclick = action
+                    ? () => { this.hideToast(); action.handler(); }
+                    : null;
+            }
+
+            toast.classList.add('visible');
+            clearTimeout(this.toastTimer);
+            this.toastTimer = setTimeout(() => this.hideToast(), duration || 2200);
         },
 
-        logout() {
-            sessionStorage.removeItem(PIN_KEY);
+        showUndo(message, product) {
+            this.undo = product;
+            this.showToast(message, {
+                label: 'Undo',
+                handler: () => this.undoDelete()
+            }, UNDO_MS);
+        },
+
+        hideToast() {
+            const toast = document.getElementById('toast');
+            if (toast) toast.classList.remove('visible');
+            clearTimeout(this.toastTimer);
+            this.toastTimer = null;
+        },
+
+        /* ---------------------------- new category -------------------------- */
+
+        openCategory() {
+            const field = document.getElementById('cat-name');
+            const error = document.getElementById('cat-error');
+
+            if (field) field.value = '';
+            if (error) { error.hidden = true; error.textContent = ''; }
+
+            openDialog(document.getElementById('cat-modal'));
+            if (field) setTimeout(() => field.focus(), 60);
+        },
+
+        closeCategory() {
+            closeDialog(document.getElementById('cat-modal'));
+        },
+
+        showCatError(message) {
+            const error = document.getElementById('cat-error');
+            if (!error) return;
+            error.textContent = message;
+            error.hidden = false;
+        },
+
+        confirmCategory() {
+            const name = this.getValue('cat-name');
+
+            if (!name) {
+                this.showCatError('Please enter a category name.');
+                return;
+            }
+
+            const existing = this.categories.find(category => category.toLowerCase() === name.toLowerCase());
+            if (existing) {
+                this.showCatError('"' + existing + '" is already in the list.');
+                return;
+            }
+
+            this.pendingCategory = name;
+            this.closeCategory();
+
+            const modal = document.getElementById('edit-modal');
+            if (modal && modal.classList.contains('open')) {
+                this.fillCategorySelect(name);
+            } else {
+                this.openNew();
+            }
+
+            announce(name + ' will be created when the product is saved.');
+        },
+
+        /* ------------------------------- session ---------------------------- */
+
+        async logout() {
+            try {
+                await adminPost({ action: 'logout' });
+            } catch (error) {
+                /* The cookie may already have expired - that is fine. */
+            }
+            try { sessionStorage.removeItem(SESSION_KEY); } catch (error) { /* private mode */ }
             window.location.replace('index.html');
         },
-
-        backToShop() {
-            window.location.href = 'index.html';
-        },
-
 
         /* ------------------------------- events ----------------------------- */
 
@@ -619,17 +774,18 @@
                     if (!button) return;
 
                     switch (button.dataset.action) {
-                        case 'new-product':
-                            this.openModal(null);
-                            break;
-                        case 'new-category':
-                            this.openCategoryModal();
-                            break;
                         case 'all':
                             this.renderAll();
                             break;
                         case 'category':
                             this.renderCategory(button.dataset.cat);
+                            break;
+                        case 'new-product':
+                            this.pendingCategory = '';
+                            this.openNew();
+                            break;
+                        case 'new-category':
+                            this.openCategory();
                             break;
                         default:
                             break;
@@ -637,48 +793,59 @@
                 });
             }
 
+            /* A card is the edit button. */
             const content = document.getElementById('main-content');
             if (content) {
                 content.addEventListener('click', event => {
-                    const card = event.target.closest('.product-card[data-id]');
-                    if (card) this.openModal(card.dataset.id);
+                    const card = event.target.closest('[data-action="edit"]');
+                    if (card) this.openEdit(card.dataset.id);
+                });
+                content.addEventListener('keydown', event => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    const card = event.target.closest('[data-action="edit"]');
+                    if (!card) return;
+                    event.preventDefault();
+                    this.openEdit(card.dataset.id);
                 });
             }
 
-            /* Edit dialog */
-            const cancel = document.getElementById('cancel-btn');
-            if (cancel) cancel.addEventListener('click', () => this.closeModal());
-
             const save = document.getElementById('save-btn');
-            if (save) save.addEventListener('click', () => this.saveProduct());
+            if (save) save.addEventListener('click', () => this.save());
 
             const remove = document.getElementById('delete-btn');
-            if (remove) remove.addEventListener('click', () => this.deleteProduct());
+            if (remove) remove.addEventListener('click', () => this.remove());
+
+            const cancel = document.getElementById('cancel-btn');
+            if (cancel) cancel.addEventListener('click', () => this.closeEdit());
 
             const addTag = document.getElementById('add-tag-btn');
             if (addTag) {
                 addTag.addEventListener('click', () => {
-                    const field = this.addTagField('');
-                    if (field) field.focus();
+                    this.addTagRow('');
+                    const inputs = document.querySelectorAll('#tags-container .edit-tag-item');
+                    if (inputs.length) inputs[inputs.length - 1].focus();
                 });
             }
 
-            /* Pressing Enter in a variety adds the next row instead of saving. */
-            const tagContainer = document.getElementById('tags-container');
-            if (tagContainer) {
-                tagContainer.addEventListener('keydown', event => {
-                    if (event.key === 'Enter' && event.target.classList.contains('edit-tag-item')) {
-                        event.preventDefault();
-                        const field = this.addTagField('');
-                        if (field) field.focus();
-                    }
+            const tags = document.getElementById('tags-container');
+            if (tags) {
+                tags.addEventListener('click', event => {
+                    const button = event.target.closest('.tag-remove');
+                    if (!button) return;
+                    const row = button.closest('.tag-input-row');
+                    if (row) row.remove();
                 });
             }
 
+            const category = document.getElementById('edit-cat');
+            if (category) {
+                category.addEventListener('change', () => {
+                    if (category.value === '__new__') this.openCategory();
+                });
+            }
 
-            /* New category dialog */
             const catCancel = document.getElementById('cat-cancel');
-            if (catCancel) catCancel.addEventListener('click', () => this.closeCategoryModal());
+            if (catCancel) catCancel.addEventListener('click', () => this.closeCategory());
 
             const catConfirm = document.getElementById('cat-confirm');
             if (catConfirm) catConfirm.addEventListener('click', () => this.confirmCategory());
@@ -686,26 +853,23 @@
             const catName = document.getElementById('cat-name');
             if (catName) {
                 catName.addEventListener('keydown', event => {
-                    if (event.key === 'Enter') {
-                        event.preventDefault();
-                        this.confirmCategory();
-                    }
+                    if (event.key !== 'Enter') return;
+                    event.preventDefault();
+                    this.confirmCategory();
                 });
             }
 
-            /* Sidebar footer */
+            const back = document.getElementById('back-btn');
+            if (back) back.addEventListener('click', () => { window.location.assign('index.html'); });
+
             const logout = document.getElementById('logout-btn');
             if (logout) logout.addEventListener('click', () => this.logout());
 
-            const back = document.getElementById('back-btn');
-            if (back) back.addEventListener('click', () => this.backToShop());
+            const editModal = document.getElementById('edit-modal');
+            if (editModal) editModal.addEventListener('close', () => this.onEditClosed());
 
-            /* Escape closes whichever dialog is open. */
-            document.addEventListener('keydown', event => {
-                if (event.key !== 'Escape') return;
-                this.closeModal();
-                this.closeCategoryModal();
-            });
+            const catModal = document.getElementById('cat-modal');
+            if (catModal) catModal.addEventListener('close', () => catModal.classList.remove('open'));
         }
     };
 
@@ -717,4 +881,3 @@
         app.init();
     }
 })();
-

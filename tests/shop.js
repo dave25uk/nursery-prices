@@ -58,6 +58,12 @@ const { makePage, check, wait, summary } = require('./harness');
     check('letter G is marked available', !!gLetter && gLetter.classList.contains('available'));
     gLetter.click();   // must not throw (scrollIntoView is stubbed)
 
+    // The rail is a finger shortcut; the hidden select is the keyboard route.
+    const jumpOptions = Array.prototype.map.call($('#az-select').options, o => o.value);
+    check('the keyboard jump lists the letters on screen',
+        jumpOptions[0] === '' && jumpOptions.indexOf('G') !== -1 && jumpOptions.indexOf('Q') === -1,
+        jumpOptions);
+
     // ---- '#' names ----
     $$('#sidebar-nav .nav-btn')[3].click();   // SHRUBS
     await wait(10);
@@ -96,6 +102,16 @@ const { makePage, check, wait, summary } = require('./harness');
 
     await type('zzz');
     check('no-results state shown', !!$('#main-content .empty-state'));
+
+    await type('petuna');
+    check('a single typo still finds the plant',
+        $$('#main-content .product-card').length === 1,
+        $$('#main-content .prod-name').map(n => n.textContent.trim()));
+
+    await type('bedding');
+    check('the category name is searched too',
+        $$('#main-content .product-card').length === 2,
+        $$('#main-content .prod-name').map(n => n.textContent.trim()));
 
     $('#search-clear').click();
     await wait(10);
@@ -136,8 +152,12 @@ const { makePage, check, wait, summary } = require('./harness');
     $('#pin-field').value = '1234';
     $('#pin-login').click();
     await wait(30);
-    check('correct PIN is remembered for management',
-        window.sessionStorage.getItem('adminPin') === '1234');
+    check('correct PIN is not kept in the page',
+        window.sessionStorage.getItem('adminPin') === null);
+    check('the server session is remembered for management',
+        window.sessionStorage.getItem('adminSession') === '1');
+    check('the shop page hands over to management', calls.navigations.length === 1, calls.navigations);
+
 
     $('#pin-cancel').click();
     check('PIN dialog closes', !$('#pin-modal').classList.contains('open'));

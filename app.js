@@ -3,11 +3,16 @@
 (function () {
     'use strict';
 
-    const { escapeHtml, categoryClass, stockClass, firstLetter, debounce, formatUpdated,
-        fetchWithTimeout } = window.Nursery;
+    const {
+        escapeHtml, categoryClass, categoryColor, stockClass, firstLetter, debounce,
+        formatUpdated, searchProducts, sidebarButton, fetchWithTimeout,
+        openDialog, closeDialog, announce
+    } = window.Nursery;
+
     const cfg = window.NURSERY_CONFIG || {};
     const AZ_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
     const CACHE_KEY = 'nursery_data';
+    const SESSION_KEY = 'adminSession';
 
     let supabaseClient = null;
     try {
@@ -116,48 +121,44 @@
             const nav = document.getElementById('sidebar-nav');
             if (!nav) return;
 
-            const scroller = nav.closest('.sidebar');
-            const scrollTop = scroller ? scroller.scrollTop : 0;
+            const scrollLeft = nav.scrollLeft;
 
-            const homeActive = this.currentView === 'home' ? 'active' : '';
-            let html = '<button type="button" class="nav-btn home-btn ' + homeActive +
-                '" data-action="home">HOME</button>';
+            let html = sidebarButton('HOME', {
+                action: 'home',
+                extra: 'home-btn',
+                active: this.currentView === 'home'
+            });
 
             this.categories.forEach(category => {
-                const active = this.currentView === category ? 'active' : '';
-                html += '<button type="button" class="nav-btn ' + categoryClass(category) + ' ' + active +
-                    '" data-action="category" data-cat="' + escapeHtml(category) + '">' +
-                    escapeHtml(String(category).toUpperCase()) + '</button>';
+                html += sidebarButton(String(category).toUpperCase(), {
+                    action: 'category',
+                    category: category,
+                    active: this.currentView === category
+                });
             });
 
             nav.innerHTML = html;
-            if (scroller) scroller.scrollTop = scrollTop;
+            nav.scrollLeft = scrollLeft;
             this.revealActiveNav();
         },
 
         /* In the compact layout the categories are a horizontal strip, so the
-         * active button can end up off screen after a tap. Scroll it back in,
-         * keeping clear of the pinned management button on the right. */
+         * active button can end up off screen after a tap. The strip is the
+         * scroller now (the footer is a sibling rather than something pinned on
+         * top of it), so this is a plain scroll instead of a measurement. */
         revealActiveNav() {
             const nav = document.getElementById('sidebar-nav');
-            const scroller = nav ? nav.closest('.sidebar') : null;
             const active = nav ? nav.querySelector('.nav-btn.active') : null;
-            if (!scroller || !active) return;
-            if (scroller.scrollWidth <= scroller.clientWidth + 4) return;   // not a strip
+            if (!nav || !active) return;
+            if (nav.scrollWidth <= nav.clientWidth + 4) return;   // not a strip
 
-            let right = scroller.getBoundingClientRect().right - 8;
-            const footer = scroller.querySelector('.sidebar-footer');
-            if (footer && window.getComputedStyle(footer).position === 'sticky') {
-                right -= (footer.getBoundingClientRect().width + 12);
-            }
-
-            const view = scroller.getBoundingClientRect();
+            const view = nav.getBoundingClientRect();
             const box = active.getBoundingClientRect();
 
             if (box.left < view.left + 8) {
-                scroller.scrollLeft -= (view.left + 8 - box.left);
-            } else if (box.right > right) {
-                scroller.scrollLeft += (box.right - right);
+                nav.scrollLeft -= (view.left + 8 - box.left);
+            } else if (box.right > view.right - 8) {
+                nav.scrollLeft += (box.right - view.right + 8);
             }
         },
 
@@ -205,7 +206,7 @@
 
             if (!products.length) {
                 container.innerHTML = '<div class="empty-state">' +
-                    '<span class="empty-icon">🌿</span>' +
+                    '<span class="empty-icon" aria-hidden="true">🌿</span>' +
                     escapeHtml(emptyTitle || 'Nothing found') +
                     (emptyMessage ? '<small>' + escapeHtml(emptyMessage) + '</small>' : '') +
                     '</div>';
@@ -236,7 +237,8 @@
                 : '';
 
             return '<div class="product-card ' + stockClass(product.stock) + ' ' +
-                categoryClass(product.category) + '" data-letter="' + escapeHtml(letter) + '">' +
+                categoryClass(product.category) + '" data-letter="' + escapeHtml(letter) +
+                '" style="--cat:' + categoryColor(product.category) + '">' +
                 '<div class="prod-main">' +
                 '<div class="prod-row">' +
                 '<div class="prod-name">' + escapeHtml(name) + tag + '</div>' +
@@ -251,37 +253,10 @@
 
         /* ------------------------------ searching --------------------------- */
 
-        /* Every word has to appear somewhere in the row, so "shade perennial"
-         * narrows down instead of widening. Tags, offers and comments are all
-         * searchable - staff often remember a note rather than the name. */
+        /* Ranking and typo tolerance live in shared.js, so the shop and the
+         * management page always find the same things in the same order. */
         search(query) {
-            const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-            if (!terms.length) return [];
-
-            const whole = query.toLowerCase();
-
-            return this.data.map(product => {
-                const name = String(product.name || '');
-                const tags = String(product.tags || '');
-                const haystack = [name, tags, product.category, product.offer, product.comments]
-                    .map(value => String(value || ''))
-                    .join(' \n ')
-                    .toLowerCase();
-
-                if (!terms.every(term => haystack.indexOf(term) !== -1)) return null;
-
-                let matchedTag = null;
-                if (name.toLowerCase().indexOf(whole) === -1) {
-                    matchedTag = tags.split(',')
-                        .map(tag => tag.trim())
-                        .filter(Boolean)
-                        .find(tag => terms.every(term => tag.toLowerCase().indexOf(term) !== -1)) || null;
-                }
-
-                return Object.assign({}, product, { matchedTag: matchedTag });
-            })
-                .filter(Boolean)
-                .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+            return searchProducts(this.data, query);
         },
 
         handleSearch() {
@@ -304,6 +279,10 @@
             this.renderAZ(results);
             this.showAzRail(true);
             this.renderSidebar();
+
+            announce(results.length
+                ? results.length + (results.length === 1 ? ' product found' : ' products found')
+                : 'No products found for ' + query);
         },
 
         toggleClearButton(query) {
@@ -329,9 +308,8 @@
 
         renderAZ(products) {
             const rail = document.getElementById('az-rail');
-            if (!rail) return;
-
             const list = Array.isArray(products) ? products : this.data;
+
             const available = new Set();
             list.forEach(product => {
                 if (product && product.name) available.add(firstLetter(product.name));
@@ -339,45 +317,34 @@
 
             const letters = available.has('#') ? ['#'].concat(AZ_LETTERS) : AZ_LETTERS;
 
-            rail.innerHTML = letters.map(letter => {
-                if (available.has(letter)) {
-                    return '<div class="az-letter available" data-letter="' + letter +
-                        '" role="button" aria-label="Jump to ' + letter + '">' + letter + '</div>';
-                }
-                return '<div class="az-letter">' + letter + '</div>';
-            }).join('');
+            if (rail) {
+                rail.innerHTML = letters.map(letter => available.has(letter)
+                    ? '<div class="az-letter available" data-letter="' + letter + '">' + letter + '</div>'
+                    : '<div class="az-letter">' + letter + '</div>').join('');
+            }
 
-            this.positionAzRail();
+            this.renderAzSelect(available, letters);
+        },
+
+        /* The rail is a finger shortcut and is hidden from screen readers; this
+         * select is the same jump for anyone on a keyboard. It sits off screen
+         * until it is focused, so it costs no space the rest of the time. */
+        renderAzSelect(available, letters) {
+            const select = document.getElementById('az-select');
+            if (!select) return;
+
+            const options = ['<option value="">Jump to letter</option>'];
+            letters.forEach(letter => {
+                if (!available.has(letter)) return;
+                options.push('<option value="' + escapeHtml(letter) + '">' + escapeHtml(letter) + '</option>');
+            });
+
+            select.innerHTML = options.join('');
         },
 
         showAzRail(visible) {
             const rail = document.getElementById('az-rail');
-            if (!rail) return;
-            rail.classList.toggle('visible', !!visible);
-            if (visible) this.positionAzRail();
-        },
-
-        /* The header height is no longer hard-coded, so the rail is positioned
-         * from the header that is actually on screen. In the compact layout the
-         * category strip sits underneath the header, so the rail has to clear
-         * both. */
-        positionAzRail() {
-            const rail = document.getElementById('az-rail');
-            const header = document.querySelector('.header');
-            if (!rail) return;
-
-            let top = header ? header.getBoundingClientRect().bottom : 0;
-
-            const sidebar = document.querySelector('.sidebar');
-            if (sidebar) {
-                const box = sidebar.getBoundingClientRect();
-                // Only the top strip counts; the tall wide-screen column is ignored.
-                if (box.height > 0 && box.bottom > top && box.bottom < window.innerHeight / 2) {
-                    top = box.bottom;
-                }
-            }
-
-            rail.style.top = Math.round(top) + 'px';
+            if (rail) rail.classList.toggle('visible', !!visible);
         },
 
         scrollToLetter(letter) {
@@ -397,13 +364,12 @@
             const field = document.getElementById('pin-field');
             this.hidePinError();
             if (field) field.value = '';
-            if (modal) modal.classList.add('open');
+            openDialog(modal);
             if (field) setTimeout(() => field.focus(), 60);
         },
 
         closeManagement() {
-            const modal = document.getElementById('pin-modal');
-            if (modal) modal.classList.remove('open');
+            closeDialog(document.getElementById('pin-modal'));
         },
 
         showPinError(message) {
@@ -420,6 +386,9 @@
             error.textContent = '';
         },
 
+        /* The PIN is only sent once. The API answers with an HttpOnly cookie,
+         * so the PIN itself never sits in sessionStorage waiting to be read by
+         * whoever picks the tablet up next. */
         async verifyPin() {
             const field = document.getElementById('pin-field');
             const button = document.getElementById('pin-login');
@@ -439,6 +408,7 @@
             try {
                 const response = await fetchWithTimeout('/api/products', {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         'Content-Type': 'application/json',
                         'x-admin-pin': pin
@@ -447,8 +417,8 @@
                 });
 
                 if (response.ok) {
-                    sessionStorage.setItem('adminPin', pin);
-                    window.location.href = 'management.html';
+                    sessionStorage.setItem(SESSION_KEY, '1');
+                    window.location.assign('management.html');
                     return;
                 }
 
@@ -491,7 +461,7 @@
             if (!container) return;
 
             container.innerHTML = '<div class="empty-state">' +
-                '<span class="empty-icon">⚠️</span>' +
+                '<span class="empty-icon" aria-hidden="true">⚠️</span>' +
                 escapeHtml(title) +
                 '<small>' + escapeHtml(message) + '</small>' +
                 '</div>';
@@ -514,6 +484,15 @@
 
             const clear = document.getElementById('search-clear');
             if (clear) clear.addEventListener('click', () => this.clearSearch());
+
+            const jump = document.getElementById('az-select');
+            if (jump) {
+                jump.addEventListener('change', () => {
+                    const letter = jump.value;
+                    jump.value = '';
+                    if (letter) this.scrollToLetter(letter);
+                });
+            }
 
             const mgmt = document.getElementById('mgmt-btn');
             if (mgmt) mgmt.addEventListener('click', () => this.openManagement());
@@ -556,13 +535,16 @@
             const pinLogin = document.getElementById('pin-login');
             if (pinLogin) pinLogin.addEventListener('click', () => this.verifyPin());
 
+            /* Esc and the backdrop close a native <dialog>; keep the class in
+             * step so the CSS and the DOM agree. */
+            const pinModal = document.getElementById('pin-modal');
+            if (pinModal) pinModal.addEventListener('close', () => pinModal.classList.remove('open'));
+
             window.addEventListener('online', () => {
                 this.updateNetBanner();
                 this.loadFromNetwork();
             });
             window.addEventListener('offline', () => this.updateNetBanner());
-            window.addEventListener('resize', () => this.positionAzRail());
-            window.addEventListener('orientationchange', () => setTimeout(() => this.positionAzRail(), 250));
         }
     };
 
@@ -574,7 +556,3 @@
         app.init();
     }
 })();
-
-
-
-

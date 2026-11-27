@@ -16,15 +16,16 @@ Or one suite at a time: `npm run test:shop`, `npm run test:admin`, `npm run test
 | File | Covers |
 | --- | --- |
 | `harness.js` | Builds a jsdom page, stubs `fetch` / `alert` / `confirm` / `supabase`, and exports `check()` + `summary()` |
-| `shop.js` | Sidebar and category rendering, sorting, stock and offer display, A-Z rail, search (tags, offer, multi-word, case), no-results state, PIN dialog incl. wrong PIN and 429 |
-| `admin.js` | Editor prefill, update/create/delete payloads, validation alerts, duplicate warning, new-category flow, search, logout |
-| `api.js` | Method guard, PIN check, lockout after ten wrong attempts, field whitelist and length caps, id validation, Supabase error passthrough |
+| `shop.js` | Sidebar and category rendering, sorting, stock and offer display, A-Z rail and its keyboard select, search (tags, offer, multi-word, case, one character of typo, category name), no-results state, PIN dialog incl. wrong PIN and 429 |
+| `admin.js` | Editor prefill, update/create/delete payloads, validation alerts, duplicate warning, new-category flow, search, undo after a delete, logout |
+| `api.js` | Method guard, PIN check, lockout after ten wrong attempts, the session cookie (issue, verify, tamper, expiry, logout, Secure behind HTTPS), field whitelist and length caps, id validation, Supabase error passthrough |
 
 Notes:
 
 - The fixture is four products defined at the top of `harness.js`; add rows there
   if you need a new case.
-- `admin.js` needs `sessionStorage.adminPin` before the page script runs, which is
-  what the `setup` argument of `makePage()` is for.
+- `admin.js` needs `sessionStorage.adminSession = '1'` before the page script runs
+  (otherwise it sends you back to the shop), which is what the `setup` argument of
+  `makePage()` is for.
 - jsdom prints "Not implemented: navigation to another Document" when a test
   exercises the redirect after logout or a 401. That message is expected.
