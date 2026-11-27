@@ -10,6 +10,9 @@ const ADMIN_PIN = '4821';
  * to .mjs to import it. */
 const copy = path.join(__dirname, '.tmp-products.mjs');
 fs.copyFileSync(path.join(ROOT, 'api', 'products.js'), copy);
+process.on('exit', () => {
+    try { fs.unlinkSync(copy); } catch (error) { /* already gone */ }
+});
 
 function makeRes() {
     const res = {
