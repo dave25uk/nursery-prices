@@ -8,11 +8,17 @@
      portrait tablets). A phone in portrait gets a slide-in drawer instead, and
      only very short landscape screens flatten it into a top strip. See the
      media queries near the bottom.
+   - An installed (home-screen) copy gets a fixed strip along the top edge,
+     which stops iOS fading the status bar into the page. See `.status-bar-fix`.
    ========================================================================== */
 
 :root {
     --nursery-green: #2e7d32;
     --sidebar-width: 280px;
+    /* How much wider the content's right padding is than its left: the room kept
+       for the A-Z rail. Anything centred inside .content (the home view) has to
+       cancel it or it sits this far left of the middle of the screen. */
+    --rail-gutter: 42px;
     --bg-light: #f8f9fa;
     --border-color: #ced4da;
     --danger: #d32f2f;
@@ -136,6 +142,28 @@ html, body {
  * where the sidebar is an ordinary column and the button does not exist. */
 .nav-close,
 .nav-backdrop { display: none; }
+
+/* iOS 26 fades the top edge of an app that was opened from the home screen,
+ * blending the status bar into the page behind it. A small, non-interactive
+ * fixed element sitting in that edge changes how WebKit composites it and
+ * leaves a solid strip instead - it is a compositing nudge, not an overlay.
+ * Only an installed copy gets it (a Safari or Silk tab keeps the plain layout),
+ * and it sits below the header in the paint order, so it can never cover the
+ * title even if the app is drawn right up to the top of the screen. */
+.status-bar-fix { display: none; }
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+    .status-bar-fix {
+        display: block;
+        position: fixed;
+        inset: 0 0 auto 0;                  /* full width, pinned to the top edge */
+        height: 11px;                       /* fallback where max() is unknown */
+        height: max(11px, env(safe-area-inset-top, 0px));
+        background: #fff;
+        pointer-events: none;
+        z-index: 5;                         /* the header (20) paints over it */
+    }
+}
 
 .search-wrapper {
     position: relative;
@@ -760,7 +788,9 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
    squeezed to 200px so the price list still gets the rest of the screen. */
 @media (min-width: 601px) and (max-width: 900px) {
 
-    :root { --sidebar-width: 200px; }
+    /* The content padding below is 12px left / 52px right, so this layout owes
+       the A-Z rail 40px rather than the usual 42px. */
+    :root { --sidebar-width: 200px; --rail-gutter: 40px; }
 
     .header { padding: 7px 12px; }
     .header h1 { font-size: 13px; letter-spacing: 1.5px; }
@@ -970,6 +1000,10 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
 
     .mgmt-btn, .logout-btn { width: auto; padding: 11px 14px; font-size: 12px; }
 
+    /* A short, wide screen may also match the narrow-tablet query above, which
+       trims the gutter to 40px; this layout's padding puts it back to 42px. */
+    :root { --rail-gutter: 42px; }
+
     .content { padding: 10px 52px 16px 10px; }
 
     .product-card { padding: 11px; border-left-width: 10px; }
@@ -1006,6 +1040,10 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, 0.72); }
     justify-content: center;
     text-align: center;
     padding: 12px;
+    /* The content column keeps spare room on the right for the A-Z rail (42px,
+       40px on a narrow tablet), which the home view never shows. Cancelling it
+       puts the logo in the middle of the screen instead of 21px left of it. */
+    margin-right: calc(-1 * var(--rail-gutter));
 }
 
 .home-view img {

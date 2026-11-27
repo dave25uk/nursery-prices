@@ -20,7 +20,7 @@ Vercel `ADMIN_PIN` environment variable - never in this repo).
 | File | Purpose |
 | --- | --- |
 | `index.html` / `management.html` | The two pages |
-| `style.css` | All styling. The categories stay a vertical column down to 601px wide (200px on portrait tablets); a phone in portrait (≤600px wide, taller than 480px) gets a slide-in drawer behind a `Categories` button, and only very short landscape screens (≤480px tall) still use the scrolling top strip |
+| `style.css` | All styling. The categories stay a vertical column down to 601px wide (200px on portrait tablets); a phone in portrait (≤600px wide, taller than 480px) gets a slide-in drawer behind a `Categories` button, and only very short landscape screens (≤480px tall) still use the scrolling top strip. The home view cancels the A-Z gutter so the logo is centred, and an installed copy gets a fixed strip along the top edge to stop iOS fading the status bar |
 | `config.js` | Supabase URL + public anon key |
 | `shared.js` | Helpers both pages use: escaping, category colours (a fixed colour per known category, a fresh palette entry for one added later, plus whichever of black or white is readable on it), stock tints, the search (ranking + typo tolerance), sidebar buttons, the phone drawer, dialogs and screen-reader announcements |
 | `app.js` | Price list logic |
@@ -141,6 +141,21 @@ Price data is cached in `localStorage`, and the pages/assets in the service work
 cache, so the list still opens and searches when the tablet is offline (a grey
 "Offline - showing saved prices" pill appears). Saving changes requires a
 connection.
+
+## On an iPhone
+
+It is the same page: open the site in Safari, Share → **Add to Home Screen**, and
+it launches without browser chrome with the phone layout above.
+
+iOS fades the status bar of an installed app into whatever is behind it, which
+tinted the top of the price list. Both pages therefore carry an empty
+`<div class="status-bar-fix">`, which `style.css` turns into a fixed, 11px,
+`pointer-events: none` strip along the top edge - but only under
+`@media (display-mode: standalone)`, so a Safari tab and the Silk tablet are
+untouched (and it sits below the header in the paint order, so it cannot cut the
+title). If a later iOS release brings the fade back, the two knobs are that
+`height` and `z-index: 5` (raise it above the header if the strip needs to cover
+rather than nudge).
 
 ## Local development
 

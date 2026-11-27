@@ -1,4 +1,5 @@
-const { makePage, check, wait, summary } = require('./harness');
+const fs = require('fs');
+const { makePage, check, wait, summary, ROOT } = require('./harness');
 
 (async () => {
     const { window, calls } = makePage('index.html');
@@ -65,6 +66,30 @@ const { makePage, check, wait, summary } = require('./harness');
     check('last updated date is shown',
         /2026/.test(($('#main-content .home-updated') || {}).textContent || ''),
         ($('#main-content .home-updated') || {}).textContent);
+
+    // ---- the top edge of an installed app (iOS) ----
+    // iOS fades the status bar of an app opened from the home screen; a fixed,
+    // non-interactive strip in that edge keeps it solid. It must be inert, and
+    // it must stay out of the way of a tablet or a browser tab.
+    const strip = $('.status-bar-fix');
+    check('the top edge has a strip for an installed app', !!strip);
+    check('the strip is hidden from screen readers',
+        !!strip && strip.getAttribute('aria-hidden') === 'true');
+
+    const css = fs.readFileSync(ROOT + '/style.css', 'utf8');
+    const stripRule = (css.match(/@media \(display-mode: standalone\)[^{]*\{[\s\S]*?\r?\n\}/) || [''])[0];
+    check('the strip is only switched on when the app is installed',
+        /\.status-bar-fix/.test(stripRule), stripRule.slice(0, 60));
+    check('the strip hugs the top edge and ignores taps',
+        /inset:\s*0 0 auto/.test(stripRule) && /pointer-events:\s*none/.test(stripRule),
+        stripRule.length);
+
+    // ---- the logo sits in the middle of the screen ----
+    // .content keeps 42px spare on the right for the A-Z rail, which the home
+    // view never shows, so the logo used to sit 21px left of centre.
+    check('the home view cancels the A-Z gutter so the logo is centred',
+        /--rail-gutter:\s*42px/.test(css) &&
+        /\.home-view\s*\{[^}]*margin-right:\s*calc\(-1 \* var\(--rail-gutter\)\)/.test(css));
 
     // ---- category view ----
     $$('#sidebar-nav .nav-btn')[2].click();   // BEDDING PLANTS
